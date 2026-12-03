@@ -6457,13 +6457,20 @@ th {
   height: min(72vh, 760px);
 }
 
-.chart-drawing-layer {
+/* This transparent drawing surface must not inherit regular button effects. */
+.chart-drawing-layer,
+.chart-drawing-layer:hover,
+.chart-drawing-layer:active,
+.chart-drawing-layer:focus-visible {
   background: transparent;
   border: 0;
+  box-shadow: none;
   inset: 0;
   padding: 0;
   pointer-events: none;
   position: absolute;
+  transform: none;
+  transition: none;
   z-index: 2;
 }
 

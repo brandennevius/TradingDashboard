@@ -90,3 +90,48 @@ test("failed and empty intraday requests leave a usable page and can recover", a
   await selectInterval(page, chart, "1D", "1d");
   expect(errors).toEqual([]);
 });
+
+test("drawing tools keep candles visible on hover and place annotations in normal and fullscreen charts", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await page.route("**/api/market-data/CHART?*", route => route.fulfill({ json: { candles: hourly } }));
+  const chart = await openTrade(page);
+  await expect(chart.getByRole("status")).toHaveCount(0);
+  await expect(chart.locator("canvas").first()).toBeVisible();
+  await selectInterval(page, chart, "1H", "1h");
+
+  async function checkTools(scope: Locator, mode: string) {
+    for (const [label, tool] of [["Horizontal", "horizontal"], ["Trendline", "trendline"], ["Callout", "callout"]]) {
+      await scope.getByRole("button", { name: label, exact: true }).click();
+      const layer = scope.getByRole("button", { name: `Place ${tool} drawing`, exact: true });
+      await layer.hover({ position: { x: 160, y: 150 } });
+      // An opaque button hover background can hide a canvas that is otherwise "visible".
+      await expect(layer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(layer).toHaveCSS("box-shadow", "none");
+      await expect(layer).toHaveCSS("transform", "none");
+      if (tool === "callout") page.once("dialog", dialog => dialog.accept("Chart note"));
+      await layer.click({ position: { x: 160, y: 150 } });
+      if (tool === "trendline") await layer.click({ position: { x: 240, y: 100 } });
+      await expect(layer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const annotation = tool === "callout" ? layer.locator(".chart-callout text") : layer.locator(`.chart-drawing-line.${tool}`);
+      await expect(annotation).toHaveCount(1);
+      if (tool === "callout") await expect(annotation).toHaveText("Chart note");
+      if (tool === "horizontal") {
+        await scope.locator(".trade-price-chart-surface").screenshot({ path: testInfo.outputPath(`drawing-hover-${mode}.png`) });
+      }
+      // Moving off and back must leave the overlay transparent and drawings intact.
+      await scope.getByRole("button", { name: label, exact: true }).hover();
+      await expect(layer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await layer.hover({ position: { x: 180, y: 170 } });
+      await expect(layer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await scope.getByRole("button", { name: "Clear", exact: true }).click();
+      await expect(annotation).toHaveCount(0);
+      await scope.getByRole("button", { name: label, exact: true }).click();
+    }
+  }
+
+  await checkTools(chart, "normal");
+  await chart.getByRole("button", { name: "Maximize", exact: true }).click();
+  const fullscreen = page.getByRole("dialog", { name: "CHART full screen chart", exact: true });
+  await checkTools(fullscreen, "fullscreen");
+  await fullscreen.getByRole("button", { name: "Close", exact: true }).click();
+});
