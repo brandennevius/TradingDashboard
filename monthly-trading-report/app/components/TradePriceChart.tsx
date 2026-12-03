@@ -13,6 +13,8 @@ import {
   type Time
 } from "lightweight-charts";
 import type { TradeSide } from "@/lib/types";
+import { nearestTradeCandleTime, tradeChartTime } from "@/lib/trade-chart-time";
+import type { MarketCandle } from "@/lib/market-data";
 
 type TradePriceChartProps = {
   symbol: string;
@@ -53,32 +55,15 @@ function isValidPrice(price: number) {
   return Number.isFinite(price) && price > 0;
 }
 
-function candleDay(value: string) {
-  return value.slice(0, 10);
-}
-
-function nearestCandleTime(targetDate: string, candleTimes: string[]) {
-  if (!targetDate || !candleTimes.length) {
-    return "";
-  }
-
-  const exact = candleTimes.find((time) => candleDay(time) === targetDate);
-  if (exact) {
-    return exact;
-  }
-
-  return candleTimes.find((time) => candleDay(time) > targetDate) || [...candleTimes].reverse().find((time) => candleDay(time) < targetDate) || "";
-}
-
-function buildMarkers(props: TradePriceChartProps, candleTimes: string[]): SeriesMarker<Time>[] {
-  const entryTime = nearestCandleTime(props.entryDate, candleTimes);
-  const exitTime = nearestCandleTime(props.exitDate, candleTimes);
+function buildMarkers(props: TradePriceChartProps, candleTimes: Time[]): SeriesMarker<Time>[] {
+  const entryTime = nearestTradeCandleTime(props.entryDate, candleTimes);
+  const exitTime = nearestTradeCandleTime(props.exitDate, candleTimes);
   const markers: SeriesMarker<Time>[] = [];
   const isShort = props.side === "SHORT";
 
-  if (entryTime && isValidPrice(props.avgEntry)) {
+  if (entryTime !== null && isValidPrice(props.avgEntry)) {
     markers.push({
-      time: entryTime as Time,
+      time: entryTime,
       position: isShort ? "aboveBar" : "belowBar",
       shape: isShort ? "arrowDown" : "arrowUp",
       color: isShort ? "#a65a55" : "#4f7045",
@@ -86,9 +71,9 @@ function buildMarkers(props: TradePriceChartProps, candleTimes: string[]): Serie
     });
   }
 
-  if (exitTime && isValidPrice(props.exitPrice)) {
+  if (exitTime !== null && isValidPrice(props.exitPrice)) {
     markers.push({
-      time: exitTime as Time,
+      time: exitTime,
       position: isShort ? "belowBar" : "aboveBar",
       shape: isShort ? "arrowUp" : "arrowDown",
       color: "#8c6a4a",
@@ -104,6 +89,8 @@ export default function TradePriceChart(props: TradePriceChartProps) {
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [timeframe, setTimeframe] = useState<ChartTimeframe>("1d");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [drawingMode, setDrawingMode] = useState<DrawingMode>(null);
@@ -112,40 +99,46 @@ export default function TradePriceChart(props: TradePriceChartProps) {
   const symbol = cleanSymbol(props.symbol);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadCandles() {
-      if (!symbol) {
-        setCandles([]);
-        setError("Add a symbol to load the chart.");
-        return;
-      }
-
-      const response = await fetch(`/api/market-data/${encodeURIComponent(symbol)}?timeframe=${timeframe}`, { cache: "no-store" });
-      const data = await response.json();
-
-      if (cancelled) {
-        return;
-      }
-
-      if (!response.ok) {
-        setError(data.error || `Could not load ${symbol} candles.`);
-        setCandles([]);
-        return;
-      }
-
+      setIsLoading(true);
       setError("");
-      setCandles(data.candles || []);
+      setCandles([]);
+      if (!symbol) {
+        setError("Add a symbol to load the chart.");
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const response = await fetch(`/api/market-data/${encodeURIComponent(symbol)}?timeframe=${timeframe}`, {
+          cache: "no-store", signal: controller.signal
+        });
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (!response.ok) throw new Error(data.error || `Could not load ${symbol} candles.`);
+        if (!Array.isArray(data.candles) || !data.candles.length) {
+          throw new Error(`No ${symbol} candles are available for this interval.`);
+        }
+        const next = (data.candles as MarketCandle[]).map(candle => ({ ...candle, time: tradeChartTime(candle.time) }));
+        setCandles(next);
+      } catch (loadError) {
+        if (!controller.signal.aborted) {
+          setError(loadError instanceof Error ? loadError.message : `Could not load ${symbol} candles.`);
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
     }
 
     loadCandles();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [symbol, timeframe]);
+  }, [symbol, timeframe, loadAttempt]);
 
-  const candleTimes = useMemo(() => candles.map((candle) => String(candle.time)), [candles]);
+  const candleTimes = useMemo(() => candles.map((candle) => candle.time), [candles]);
   const markers = useMemo(() => buildMarkers(props, candleTimes), [props, candleTimes]);
 
   function renderChart(container: HTMLDivElement, height: number): IChartApi | null {
@@ -373,8 +366,8 @@ export default function TradePriceChart(props: TradePriceChartProps) {
           </button>
         </div>
       </div>
-      {error ? <p className="muted">{error}</p> : null}
-      {!error && !candles.length ? <p className="muted">Loading {symbol} candles...</p> : null}
+      {error ? <p className="muted" role="alert">{error} <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Retry chart</button></p> : null}
+      {isLoading ? <p className="muted" role="status">Loading {symbol} candles...</p> : null}
       <div className="trade-price-chart-surface">
         <div ref={containerRef} className="trade-price-chart-canvas" />
         {renderDrawingOverlay()}
@@ -414,7 +407,8 @@ export default function TradePriceChart(props: TradePriceChartProps) {
                 </button>
               </div>
             </div>
-            {error ? <p className="muted">{error}</p> : null}
+            {error ? <p className="muted" role="alert">{error} <button type="button" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Retry chart</button></p> : null}
+            {isLoading ? <p className="muted" role="status">Loading {symbol} candles...</p> : null}
             <div className="trade-price-chart-surface">
               <div ref={fullscreenContainerRef} className="trade-price-chart-canvas fullscreen" />
               {renderDrawingOverlay(true)}
