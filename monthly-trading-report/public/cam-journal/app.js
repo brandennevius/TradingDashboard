@@ -920,7 +920,7 @@ function tradeSortValue(t, key) {
   const map = {
     winloss: getWinLoss(t), status: t.status || 'Closed', date: (t.date || '') + ' ' + (t.entryTime || ''), ticker: (t.ticker || t.symbol || ''),
     entry: Number(t.entry || 0), exit: Number(t.exit || 0), r: Number(r || 0), risk: Number(t.risk || 0), pl: Number(t.pl || 0),
-    direction: t.direction || '', setup: t.setup || '', grade: t.grade || 'Ungraded', exitDate: (t.exitDate || '') + ' ' + (t.exitTime || ''), portfolio: t.portfolioTag || ''
+    direction: t.direction || '', setup: t.setup || '', grade: t.grade || 'Ungraded', exitDate: (t.exitDate || '') + ' ' + (t.exitTime || ''), portfolio: t.portfolioTag || '', secondary: t.secondaryTag || ''
   };
   return map[key] ?? '';
 }
@@ -935,7 +935,7 @@ function renderTrades() {
   tradeList.innerHTML = '';
   const filtered = applyTradeSort(getFilteredTrades());
   if (!filtered.length) {
-    tradeList.innerHTML = '<tr><td colspan="15" class="empty">No trades yet. Add a trade or import your broker CSV.</td></tr>';
+    tradeList.innerHTML = '<tr><td colspan="16" class="empty">No trades yet. Add a trade or import your broker CSV.</td></tr>';
     updateBulkSelectionUi();
     return;
   }
@@ -961,6 +961,7 @@ function renderTrades() {
       <td>${fmt(trade.grade || 'Ungraded')}</td>
       <td>${formatTradeLogDate(trade.exitDate)}${trade.exitTime ? '<br><span class="small">' + formatDisplayTime(trade.exitTime) + '</span>' : ''}</td>
       <td>${fmt(trade.portfolioTag)}</td>
+      <td>${escapeHtml(fmt(trade.secondaryTag))}</td>
     `;
     row.addEventListener('click', (event) => { if (event.target.closest('input,button,select')) return; openTradeDialog(trade.id); });
     const cb = row.querySelector('.trade-select');
@@ -1188,16 +1189,37 @@ function parseIsoDate(value) {
 function isoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+const reportDatePrefixes = ['report', 'logReport', 'analytics'];
+function setReportDateInputs(suffix, value) {
+  reportDatePrefixes.forEach(prefix => {
+    const input = $(prefix + suffix);
+    if (input) input.value = value || '';
+  });
+}
 function setReportDateRange(start, end) {
-  if ($('reportStartDate')) $('reportStartDate').value = start || '';
-  if ($('reportEndDate')) $('reportEndDate').value = end || '';
-  if ($('logReportStartDate')) $('logReportStartDate').value = start || '';
-  if ($('logReportEndDate')) $('logReportEndDate').value = end || '';
+  setReportDateInputs('StartDate', start);
+  setReportDateInputs('EndDate', end);
   updateDatePickerLabels();
   refreshReportsAndTradeLog();
 }
 function reportPairId(id) { return id.startsWith('logReport') ? id.replace('logReport','report') : id.replace('report','logReport'); }
-function syncReportPair(changedId) { const other = $(reportPairId(changedId)); const el = $(changedId); if (other && el) { if (el.multiple || other.multiple) { setSelectValues(other.id, getSelectValues(changedId)); refreshMultiSelectUI(other.id); refreshMultiSelectUI(changedId); } else other.value = el.value; } updateDatePickerLabels(); }
+function syncReportPair(changedId) {
+  const date = /^(?:report|logReport|analytics)(StartDate|EndDate)$/.exec(changedId);
+  const input = $(changedId);
+  const other = $(reportPairId(changedId));
+  if (date && input) {
+    setReportDateInputs(date[1], input.value);
+  } else if (other && input) {
+    if (input.multiple || other.multiple) {
+      setSelectValues(other.id, getSelectValues(changedId));
+      refreshMultiSelectUI(other.id);
+      refreshMultiSelectUI(changedId);
+    } else {
+      other.value = input.value;
+    }
+  }
+  updateDatePickerLabels();
+}
 function updateDatePickerLabels() {
   document.querySelectorAll('.datePickerBtn').forEach(btn => {
     const target = btn.dataset.dateTarget;
@@ -1211,7 +1233,7 @@ function updateDatePickerLabels() {
 }
 
 function initSortableTables() {
-  const tradeKeys = ['', 'winloss','status','date','ticker','entry','exit','r','risk','pl','direction','setup','grade','exitDate','portfolio'];
+  const tradeKeys = ['', 'winloss','status','date','ticker','entry','exit','r','risk','pl','direction','setup','grade','exitDate','portfolio','secondary'];
   document.querySelectorAll('#tradeLogView .trade-table thead th').forEach((th, i) => {
     if (!tradeKeys[i] || th.dataset.sortReady === '1') return;
     th.classList.add('sortable-th');
@@ -1372,7 +1394,7 @@ function outsideDatePicker(event) {
 }
 function closeDatePicker() { document.querySelectorAll('.date-picker-popover').forEach(p => p.remove()); }
 
-const MULTI_SELECT_IDS = ['reportTicker','reportSetup','reportPortfolio','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportTicker','logReportSetup','logReportPortfolio','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag','compareGradeA','compareGradeB','playbookSetup','playbookGrade','playbookPortfolio','playbookMistake'];
+const MULTI_SELECT_IDS = ['reportTicker','reportSetup','reportPortfolio','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportTicker','logReportSetup','logReportPortfolio','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag','compareGradeA','compareGradeB','playbookSetup','playbookGrade','playbookPortfolio','playbookMistake','playbookSecondary'];
 
 function labelForMultiSelect(select) {
   const selected = Array.from(select.selectedOptions || []).filter(o => o.value);
@@ -1807,7 +1829,37 @@ function renderPlaybookFilters() {
   refreshMultiSelectUI('playbookSetup');
   refreshMultiSelectUI('playbookGrade');
   refreshMultiSelectUI('playbookPortfolio');
+  const secondary = $('playbookSecondary');
+  const selectedTags = getSelectValues('playbookSecondary');
+  const secondaryNames = uniqueSorted([...tagNames(tags.secondary), ...trades.map(trade => trade.secondaryTag)]);
+  secondary.innerHTML = optionListMultiObjects(tagOptionsWithNone(secondaryNames, 'No Secondary Tag'), 'All secondary tags', selectedTags);
+  setSelectValues('playbookSecondary', selectedTags.filter(tag => tag === '__NONE__' || secondaryNames.includes(tag)));
+
+  const setupSelection = getSelectValues('playbookSetup');
+  const candidates = trades.filter(trade => valueMatchesAny(setupNameForTrade(trade), setupSelection));
+  const fields = new Map();
+  for (const trade of candidates) {
+    for (const field of analyticsFieldsForTrade(trade)) {
+      fields.set(field.id, `${setupNameForTrade(trade)} · ${field.label}`);
+    }
+  }
+  const fieldSelect = $('playbookAnalyticsField');
+  const answerSelect = $('playbookAnalyticsAnswer');
+  const selectedField = fieldSelect.value;
+  const selectedAnswer = answerSelect.value;
+  fieldSelect.innerHTML = optionListMultiObjects([...fields].map(([value, label]) => ({ value, label })), 'All fields', [selectedField]);
+  const answers = fieldSelect.value
+    ? uniqueSorted(candidates.map(trade => playbookAnalyticsAnswer(trade, fieldSelect.value)).filter(answer => answer !== null))
+    : [];
+  answerSelect.innerHTML = optionList(answers, 'Any answer', selectedAnswer);
+  answerSelect.disabled = !fieldSelect.value;
+
   refreshMultiSelectUI('playbookMistake');
+  refreshMultiSelectUI('playbookSecondary');
+}
+function playbookAnalyticsAnswer(trade, field) {
+  const value = trade.analytics?.custom?.[field];
+  return value == null || String(value).trim() === '' ? null : String(value).trim();
 }
 function screenshotSrc(shot) {
   if (!shot) return '';
@@ -1884,12 +1936,20 @@ function renderPlaybook() {
   const gradesSelected = getSelectValues('playbookGrade');
   const portfoliosSelected = getSelectValues('playbookPortfolio');
   const mistakesSelected = getSelectValues('playbookMistake');
+  const secondaryTags = getSelectValues('playbookSecondary');
+  const field = $('playbookAnalyticsField').value;
+  const answer = $('playbookAnalyticsAnswer').value;
   const onlyShots = $('playbookScreenshots')?.value === 'yes';
   let list = trades.filter(t => {
     if (!valueMatchesAny(setupNameForTrade(t), setupsSelected)) return false;
     if (!valueMatchesAny(String(t.grade || '').trim() || 'Ungraded', gradesSelected)) return false;
     if (!valueMatchesAny(portfolioFilterKey(t.portfolioTag), portfoliosSelected)) return false;
     if (!valueMatchesAny(t.mistakeTag || '', mistakesSelected)) return false;
+    if (!valueMatchesAny(t.secondaryTag, secondaryTags)) return false;
+    if (field) {
+      const recorded = playbookAnalyticsAnswer(t, field);
+      if (recorded === null || (answer && recorded !== answer)) return false;
+    }
     if (onlyShots && !(Array.isArray(t.screenshots) && t.screenshots.length)) return false;
     return true;
   }).sort((a,b)=>playbookTradeTimestamp(b)-playbookTradeTimestamp(a) || String(b.id||'').localeCompare(String(a.id||'')));
@@ -2128,11 +2188,6 @@ function openTradeDialog(id) {
     if (field === 'notes') { value = cleanBrokerImportNoteText(value); if (String(value).startsWith('Imported from broker statement.')) value = ''; }
     $(inputId).value = value;
   });
-  if ($('editRiskDistance') && !$('editRiskDistance').value) {
-    const reference = firstEntryFillStats(trade);
-    const risk = Math.abs(numberOrBlank(trade.risk));
-    if (reference?.size > 0 && risk > 0) $('editRiskDistance').value = (risk / reference.size).toFixed(3);
-  }
   updateRiskReferencePreview();
   loadExcursionPriceInputs(trade);
   updateExcursionRPreview();
@@ -2237,8 +2292,8 @@ function firstEntryFillStats(trade) {
 
 function riskReferenceInfo(trade) {
   const reference = firstEntryFillStats(trade);
-  const risk = Math.abs(numberOrBlank($('editRisk')?.value || trade?.risk));
-  let distance = Math.abs(numberOrBlank($('editRiskDistance')?.value || trade?.riskDistance));
+  const risk = Math.abs(numberOrBlank($('editRisk')?.value ?? trade?.risk));
+  let distance = Math.abs(numberOrBlank($('editRiskDistance')?.value ?? trade?.riskDistance));
   if (!(distance > 0) && reference?.size > 0 && risk > 0) distance = risk / reference.size;
   return { ...(reference || {}), risk, distance };
 }
@@ -2252,37 +2307,18 @@ function updateRiskReferencePreview() {
     : 'First-entry reference: —';
 }
 
-function initialRiskDistanceFromRisk(trade) {
-  const reference = firstEntryFillStats(trade);
-  const risk = Math.abs(Number($('editRisk')?.value || trade?.risk));
-  if (!reference || !(reference.entry > 0) || !(reference.size > 0) || !(risk > 0)) return null;
-  return { reference, risk, distance: risk / reference.size };
-}
-
-function calculateRiskDistanceFromRisk(silent = false) {
-  const trade = trades.find(t => t.id === $('editId').value) || {};
-  const calculation = initialRiskDistanceFromRisk(trade);
-  if (!calculation) {
-    if (!silent) alert('A valid first entry execution and $ risk are required first.');
+function recalculateInitialRisk() {
+  const trade = trades.find(t => t.id === $('editId').value);
+  const reference = trade && firstEntryFillStats(trade);
+  const risk = Math.abs(numberOrBlank($('editRisk').value));
+  if (!reference || !(reference.entry > 0) || !(reference.size > 0) || !(risk > 0)) {
+    alert('A valid first entry execution and $ risk are required first.');
     return;
   }
-  $('editRiskDistance').value = calculation.distance.toFixed(3);
-  updateRiskReferencePreview();
-  updateExcursionRPreview();
-}
-
-function calculateStopFromRisk(silent = false) {
-  const trade = trades.find(t => t.id === $('editId').value) || {};
-  const calculation = initialRiskDistanceFromRisk(trade);
-  if (!calculation) {
-    if (!silent) alert('A valid first entry execution and $ risk are required first.');
-    return;
-  }
+  const distance = risk / reference.size;
   const isShort = String(trade.direction || 'Long').toLowerCase() === 'short';
-  const stop = isShort
-    ? calculation.reference.entry + calculation.distance
-    : calculation.reference.entry - calculation.distance;
-  $('editStop').value = stop.toFixed(3);
+  $('editRiskDistance').value = distance.toFixed(3);
+  $('editStop').value = (reference.entry + (isShort ? distance : -distance)).toFixed(3);
   updateRiskReferencePreview();
   updateAtrStats();
   updateExcursionRPreview();
@@ -2314,6 +2350,7 @@ $('editForm').addEventListener('submit', (event) => {
   const index = trades.findIndex(t => t.id === id);
   if (index === -1) return;
   const existing = trades[index];
+  threeDecimalRiskFields.forEach(id => normalizeThreeDecimalInput($(id)));
   trades[index] = {
     ...existing,
     setup: $('editSetup').value.trim() || 'Other',
@@ -2353,14 +2390,11 @@ $('deleteFromDialog').addEventListener('click', deleteCurrentTradeFromDialog);
 if ($('deleteFromDialogTop')) $('deleteFromDialogTop').addEventListener('click', deleteCurrentTradeFromDialog);
 
 
-$('calcStopBtn').addEventListener('click', () => {
-  calculateRiskDistanceFromRisk(true);
-  calculateStopFromRisk(false);
-});
+$('calcStopBtn').addEventListener('click', recalculateInitialRisk);
 ['editEntry','editStop','editTarget','editStfAtr'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', updateAtrStats); });
 if ($('editRisk')) $('editRisk').addEventListener('input', () => {
-  calculateRiskDistanceFromRisk(true);
-  calculateStopFromRisk(true);
+  updateRiskReferencePreview();
+  updateExcursionRPreview();
 });
 if ($('editRiskDistance')) $('editRiskDistance').addEventListener('input', () => {
   updateRiskReferencePreview();
@@ -2371,7 +2405,8 @@ function normalizeThreeDecimalInput(input) {
   const number = Number(input.value);
   if (Number.isFinite(number)) input.value = String(Number(number.toFixed(3)));
 }
-['editStop','editRiskDistance','editStfAtr'].forEach(id => {
+const threeDecimalRiskFields = ['editStop', 'editRiskDistance', 'editStfAtr'];
+threeDecimalRiskFields.forEach(id => {
   const input = $(id);
   if (!input) return;
   input.addEventListener('blur', () => {
@@ -2409,8 +2444,9 @@ function refreshReportsAndTradeLog() {
   renderDashboardReports();
   renderTrades();
   renderDataHealth();
+  renderSetupAnalytics();
 }
-['reportStartDate','reportEndDate','reportTicker','reportSetup','reportPortfolio','reportDirection','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportStartDate','logReportEndDate','logReportTicker','logReportSetup','logReportPortfolio','logReportDirection','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag'].forEach(id => {
+['analyticsStartDate','analyticsEndDate','reportStartDate','reportEndDate','reportTicker','reportSetup','reportPortfolio','reportDirection','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportStartDate','logReportEndDate','logReportTicker','logReportSetup','logReportPortfolio','logReportDirection','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag'].forEach(id => {
   const el = $(id);
   if (!el) return;
   const handler = () => { syncReportPair(id); refreshReportsAndTradeLog(); };
@@ -2419,7 +2455,9 @@ function refreshReportsAndTradeLog() {
 });
 if ($('resetLogReportFilters')) $('resetLogReportFilters').addEventListener('click', () => $('resetReportFilters').click());
 $('resetReportFilters').addEventListener('click', () => {
-  ['reportStartDate','reportEndDate','reportDirection','logReportStartDate','logReportEndDate','logReportDirection'].forEach(id => { if ($(id)) $(id).value = ''; });
+  setReportDateInputs('StartDate', '');
+  setReportDateInputs('EndDate', '');
+  ['reportDirection','logReportDirection'].forEach(id => { if ($(id)) $(id).value = ''; });
   MULTI_SELECT_IDS.forEach(id => setSelectValues(id, []));
   updateDatePickerLabels();
   refreshAllMultiSelectUI();
@@ -3504,7 +3542,14 @@ async function bootJournal() {
 
 ['monthlyReviewMonth'].forEach(id => { if ($(id)) $(id).addEventListener('change', renderMonthlyReview); });
 if ($('saveMonthlyReviewNotes')) $('saveMonthlyReviewNotes').addEventListener('click', () => { const m = $('monthlyReviewMonth')?.value || currentMonthKey(); monthlyReviews[m] = $('monthlyReviewNotes')?.value || ''; saveMonthlyReviews(); alert('Monthly notes saved.'); });
-['playbookSetup','playbookGrade','playbookPortfolio','playbookMistake','playbookScreenshots'].forEach(id => { if ($(id)) $(id).addEventListener('change', () => { playbookPage = 1; renderPlaybook(); }); });
+[
+  'playbookSetup', 'playbookGrade', 'playbookPortfolio', 'playbookMistake',
+  'playbookSecondary', 'playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'
+].forEach(id => $(id)?.addEventListener('change', () => {
+  if (id === 'playbookAnalyticsField') $('playbookAnalyticsAnswer').value = '';
+  playbookPage = 1;
+  renderPlaybook();
+}));
 
 if ($('watchlistDate')) {
   $('watchlistDate').value = $('watchlistDate').value || todayKey();
@@ -3698,15 +3743,42 @@ function readTradeAnalytics(existing) {
   };
 }
 function analyticsTradeVersion(t) { return Number(t?.analytics?.setupVersion || t?.setupScore?.setupVersion || 1); }
+function analyticsSetupKey(trade) {
+  const name = String(trade.setup || '').trim();
+  return !name || name.toLowerCase() === 'other' ? '__NONE__' : name;
+}
 function analyticsFilteredTrades() {
-  const setup=$('analyticsSetup')?.value||'', version=$('analyticsVersion')?.value||'all', grade=$('analyticsGrade')?.value||'', direction=$('analyticsDirection')?.value||'';
-  return trades.filter(t => (!setup || String(t.setup||'').toLowerCase()===setup.toLowerCase()) && (version==='all' || analyticsTradeVersion(t)===Number(version)) && (!grade || (t.grade||'Ungraded')===grade) && (!direction || String(t.direction||'').toLowerCase()===direction.toLowerCase()));
+  const setup = $('analyticsSetup').value;
+  const version = $('analyticsVersion').value;
+  const grade = $('analyticsGrade').value;
+  const direction = $('analyticsDirection').value;
+  const start = $('reportStartDate').value;
+  const end = $('reportEndDate').value;
+  return trades.filter(trade => {
+    const date = tradeDateValue(trade);
+    return (!start || !date || date >= start) && (!end || !date || date <= end)
+      && (!setup || analyticsSetupKey(trade).toLowerCase() === setup.toLowerCase())
+      && (version === 'all' || analyticsTradeVersion(trade) === Number(version))
+      && (!grade || (trade.grade || 'Ungraded') === grade)
+      && (!direction || String(trade.direction || '').toLowerCase() === direction.toLowerCase());
+  });
 }
 function pct(n,d){ return d ? `${(100*n/d).toFixed(1)}%` : '—'; }
-function renderSetupAnalyticsOptions(){
-  const sel=$('analyticsSetup'); if(!sel) return; const cur=sel.value; const names=uniqueSorted(setups.map(s=>s.name)); sel.innerHTML='<option value="">Select setup</option>'+names.map(n=>`<option ${n===cur?'selected':''}>${escapeHtml(n)}</option>`).join('');
-  const setup=getSetupByName(sel.value); const vs=$('analyticsVersion'); if(vs){const vcur=vs.value||'all'; vs.innerHTML='<option value="all">All Versions</option>'+((setup?.versions||[]).map(v=>`<option value="${Number(v.version)}">${setupVersionLabel(v.version)}</option>`).join('')); if([...vs.options].some(o=>o.value===vcur))vs.value=vcur;}
-  const gs=$('analyticsGrade'); if(gs){const gcur=gs.value; gs.innerHTML='<option value="">All grades</option>'+['A+','A','A-','B+','B','B-','C+','C','Ungraded'].map(g=>`<option ${g===gcur?'selected':''}>${g}</option>`).join('');}
+function renderSetupAnalyticsOptions() {
+  const setupSelect = $('analyticsSetup');
+  const selection = setupSelect.value;
+  const names = uniqueSorted([...setups.map(setup => setup.name), ...trades.map(trade => trade.setup)])
+    .filter(name => name.toLowerCase() !== 'other');
+  const options = [{ value: '__NONE__', label: 'No Setup' }, ...names.map(name => ({ value: name, label: name }))];
+  setupSelect.innerHTML = optionListMultiObjects(options, 'Select setup', [selection]);
+  const setup = getSetupByName(setupSelect.value);
+  const versions = $('analyticsVersion');
+  const selectedVersion = versions.value;
+  versions.innerHTML = '<option value="all">All Versions</option>' +
+    (setup?.versions || []).map(version => `<option value="${Number(version.version)}">${setupVersionLabel(version.version)}</option>`).join('');
+  if (Array.from(versions.options).some(option => option.value === selectedVersion)) versions.value = selectedVersion;
+  const grades = $('analyticsGrade');
+  grades.innerHTML = optionList(GRADE_ORDER, 'All grades', grades.value);
 }
 function analyticsNumber(value) {
   if (value === null || value === undefined || String(value).trim() === '') return null;
@@ -3717,6 +3789,10 @@ function analyticsSummary(list) {
   const closed = list.filter(t => String(t.status || 'Closed').toLowerCase() === 'closed');
   const reviewed = closed.filter(t => t.analytics);
   const rs = closed.map(validRValue).filter(value => value !== null);
+  const winningRs = closed.filter(trade => getWinLoss(trade) === 'Win').map(validRValue).filter(value => value !== null);
+  const losingRs = closed.filter(trade => getWinLoss(trade) === 'Loss').map(validRValue).filter(value => value !== null);
+  const avgWinningR = winningRs.length ? average(winningRs) : null;
+  const avgLosingR = losingRs.length ? average(losingRs) : null;
   const mfes = reviewed.map(t => analyticsNumber(t.analytics.mfe)).filter(value => value !== null);
   const maes = reviewed.map(t => analyticsNumber(t.analytics.mae)).filter(value => value !== null);
   return {
@@ -3725,12 +3801,26 @@ function analyticsSummary(list) {
     wins: closed.filter(t => getWinLoss(t) === 'Win').length,
     rCount: rs.length,
     totalR: rs.reduce((sum, r) => sum + r, 0),
-    avgR: rs.length ? average(rs) : null,
+    avgWinningR,
+    avgLosingR,
+    winLossRatio: avgWinningR !== null && avgLosingR ? avgWinningR / Math.abs(avgLosingR) : null,
     avgMfe: mfes.length ? average(mfes) : null,
     avgMae: maes.length ? average(maes) : null
   };
 }
 function analyticsR(value) { return value === null ? '—' : `${value.toFixed(2)}R`; }
+const analyticsPerformanceLabels = ['Avg Winning R', 'Avg Losing R', 'Win/Loss Ratio', 'Total R'];
+function analyticsPerformanceValues(stats) {
+  return [
+    analyticsR(stats.avgWinningR),
+    analyticsR(stats.avgLosingR),
+    stats.winLossRatio === null ? '—' : `${stats.winLossRatio.toFixed(2)}x`,
+    analyticsR(stats.rCount ? stats.totalR : null)
+  ];
+}
+function analyticsPerformanceCells(stats) {
+  return analyticsPerformanceValues(stats).map(value => `<td>${value}</td>`).join('');
+}
 function analyticsStat(label,value){ return `<div class="stat"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`; }
 function renderSetupAnalytics() {
   if (!$('setupAnalyticsView')) return;
@@ -3746,7 +3836,7 @@ function renderSetupAnalytics() {
   $('analyticsHealth').innerHTML = [
     analyticsStat('Trades', stats.trades),
     analyticsStat('Win Rate', pct(stats.wins, stats.closed)),
-    analyticsStat('Avg R', analyticsR(stats.avgR)),
+    ...analyticsPerformanceValues(stats).map((value, index) => analyticsStat(analyticsPerformanceLabels[index], value)),
     analyticsStat('Avg MFE', analyticsR(stats.avgMfe)),
     analyticsStat('Avg MAE', analyticsR(stats.avgMae))
   ].join('');
@@ -3764,8 +3854,8 @@ function renderSetupAnalytics() {
   });
   $('analyticsMistakeBody').innerHTML = [...mistakes.entries()].map(([mistake, group]) => {
     const summary = analyticsSummary(group);
-    return `<tr><td>${escapeHtml(mistake)}</td><td>${group.length}</td><td>${analyticsR(summary.avgR)}</td><td>${analyticsR(summary.rCount ? summary.totalR : null)}</td></tr>`;
-  }).join('') || '<tr><td colspan="4" class="empty">No mistake-tagged trades in this filter.</td></tr>';
+    return `<tr><td>${escapeHtml(mistake)}</td><td>${group.length}</td>${analyticsPerformanceCells(summary)}</tr>`;
+  }).join('') || '<tr><td colspan="6" class="empty">No mistake-tagged trades in this filter.</td></tr>';
 }
 function renderAnalyticsFieldBreakdown(field, list) {
   const groups = new Map();
@@ -3779,13 +3869,18 @@ function renderAnalyticsFieldBreakdown(field, list) {
   if (!groups.size) return '';
   const rows = [...groups.entries()].map(([value, group]) => {
     const stats = analyticsSummary(group);
-    return `<tr><td>${escapeHtml(value)}</td><td>${group.length}</td><td>${pct(stats.wins, stats.closed)}</td><td>${analyticsR(stats.avgR)}</td><td>${analyticsR(stats.rCount ? stats.totalR : null)}</td></tr>`;
+    return `<tr><td>${escapeHtml(value)}</td><td>${group.length}</td><td>${pct(stats.wins, stats.closed)}</td>${analyticsPerformanceCells(stats)}</tr>`;
   }).join('');
-  return `<div class="analytics-breakdown-block"><h3>${escapeHtml(field.label)}</h3><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Value</th><th>Trades</th><th>Win %</th><th>Avg R</th><th>Total R</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  return `<div class="analytics-breakdown-block"><h3>${escapeHtml(field.label)}</h3><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Value</th><th>Trades</th><th>Win %</th>${analyticsPerformanceLabels.map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 if($('addAnalyticsFieldBtn')) $('addAnalyticsFieldBtn').addEventListener('click',()=>{const draft=readSetupDraft();draft.analyticsFields=draft.analyticsFields||[];draft.analyticsFields.push({id:analyticsFieldId(),label:'',type:'yesno',options:[]});fillSetupForm(draft,$('setupSaveMode')?.value||'edit');});
 ['analyticsSetup','analyticsVersion','analyticsGrade','analyticsDirection'].forEach(id=>{if($(id))$(id).addEventListener('change',()=>{if(id==='analyticsSetup'&&$('analyticsVersion'))$('analyticsVersion').value='all';renderSetupAnalytics();});});
-if($('resetAnalyticsFilters'))$('resetAnalyticsFilters').addEventListener('click',()=>{if($('analyticsVersion'))$('analyticsVersion').value='all';if($('analyticsGrade'))$('analyticsGrade').value='';if($('analyticsDirection'))$('analyticsDirection').value='';renderSetupAnalytics();});
+$('resetAnalyticsFilters')?.addEventListener('click', () => {
+  $('analyticsVersion').value = 'all';
+  $('analyticsGrade').value = '';
+  $('analyticsDirection').value = '';
+  setReportDateRange('', '');
+});
 if($('editSetup')) $('editSetup').addEventListener('change',()=>{const t=trades.find(x=>x.id===$('editId').value)||{};renderTradeCustomAnalytics(String(t.setup || '').toLowerCase() === String($('editSetup').value).toLowerCase() ? t : {setup:$('editSetup').value});});
 ['editMfePrice','editMaePrice'].forEach(id => {
   const input = $(id);

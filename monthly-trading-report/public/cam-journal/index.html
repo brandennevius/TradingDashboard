@@ -199,6 +199,7 @@
                 <th>Grade</th>
                 <th>Close Date</th>
                 <th>Portfolio Tag</th>
+                <th>Secondary Tag</th>
               </tr>
             </thead>
             <tbody id="tradeList"></tbody>
@@ -381,15 +382,17 @@
       <section class="card report-filters-card">
         <div class="section-head"><h2>Analytics Filters</h2><button type="button" id="resetAnalyticsFilters">Reset</button></div>
         <div class="grid compare-filter-grid">
+          <label>Start Date<div class="date-filter-wrap"><input type="hidden" id="analyticsStartDate" /><button type="button" class="datePickerBtn" data-date-target="analyticsStartDate">All start dates</button></div></label>
+          <label>End Date<div class="date-filter-wrap"><input type="hidden" id="analyticsEndDate" /><button type="button" class="datePickerBtn" data-date-target="analyticsEndDate">All end dates</button></div></label>
           <label>Setup<select id="analyticsSetup"><option value="">Select setup</option></select></label>
           <label>Version<select id="analyticsVersion"><option value="all">All Versions</option></select></label>
           <label>Grade<select id="analyticsGrade"><option value="">All grades</option></select></label>
           <label>Direction<select id="analyticsDirection"><option value="">All directions</option><option>Long</option><option>Short</option></select></label>
         </div>
       </section>
-      <section class="card"><div class="section-head"><div><h2>Strategy Health</h2><p class="tight">Core performance and excursion metrics for the selected setup. Add any process or outcome questions you want to track in Setup Builder.</p></div></div><div id="analyticsHealth" class="comparison-stats analytics-health"></div></section>
+      <section class="card"><div class="section-head"><div><h2>Strategy Health</h2><p class="tight">Win/Loss Ratio divides average winning R by the magnitude of average losing R.</p></div></div><div id="analyticsHealth" class="comparison-stats analytics-health"></div></section>
       <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Analytics Breakdown</h2><p class="tight">Every custom analytics field is automatically compared against performance.</p></div></div><div id="analyticsBreakdowns"></div></section>
-      <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Mistake Impact</h2><p class="tight">See which mistake tags are associated with weaker or stronger R results.</p></div></div><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Mistake</th><th>Trades</th><th>Avg R</th><th>Total R</th></tr></thead><tbody id="analyticsMistakeBody"></tbody></table></div></section>
+      <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Mistake Impact</h2><p class="tight">See which mistake tags are associated with weaker or stronger R results.</p></div></div><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Mistake</th><th>Trades</th><th>Avg Winning R</th><th>Avg Losing R</th><th>Win/Loss Ratio</th><th>Total R</th></tr></thead><tbody id="analyticsMistakeBody"></tbody></table></div></section>
     </section>
 
     <section id="watchlistView" class="view">
@@ -474,6 +477,9 @@
           <label>Grade<select id="playbookGrade" multiple><option value="">All grades</option></select></label>
           <label>Portfolio<select id="playbookPortfolio" multiple><option value="">All portfolios</option></select></label>
           <label>Mistake<select id="playbookMistake" multiple><option value="">All mistake tags</option></select></label>
+          <label>Secondary Tag<select id="playbookSecondary" multiple><option value="">All secondary tags</option></select></label>
+          <label>Analytics Field<select id="playbookAnalyticsField"><option value="">All fields</option></select></label>
+          <label>Analytics Answer<select id="playbookAnalyticsAnswer" disabled><option value="">Any answer</option></select></label>
           <label>Only Trades With Screenshots<select id="playbookScreenshots"><option value="">All trades</option><option value="yes">With screenshots only</option></select></label>
         </div>
       </section>

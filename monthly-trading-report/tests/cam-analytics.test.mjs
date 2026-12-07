@@ -27,7 +27,7 @@ function harness() {
   });
   ['average', 'hasDefinedR', 'getRMultiple', 'validRValue', 'getWinLoss', 'deepClone', 'getSetupByName',
     'analyticsNumber', 'analyticsSummary', 'analyticsFieldsForTrade', 'readTradeAnalytics', 'analyticsTradeVersion',
-    'analyticsFilteredTrades', 'setupSnapshot'].forEach(name => vm.runInContext(functionSource(name), context));
+    'analyticsFilteredTrades', 'analyticsSetupKey', 'tradeDateValue', 'setupSnapshot'].forEach(name => vm.runInContext(functionSource(name), context));
   return context;
 }
 const closed = (pl, risk, analytics) => ({pl, risk, analytics, status: 'Closed'});
@@ -44,7 +44,10 @@ test('analytics excludes missing excursions/R and open trades, while retaining r
   assert.equal(stats.closed, 3);
   assert.equal(stats.wins, 1);
   assert.equal(stats.rCount, 2);
-  assert.equal(stats.avgR, 1);
+  assert.equal(stats.avgWinningR, 2);
+  assert.equal(stats.avgLosingR, null);
+  assert.equal(stats.winLossRatio, null);
+  assert.equal(stats.totalR, 2);
   assert.equal(stats.avgMfe, 1);
   assert.equal(stats.avgMae, -0.5);
   assert.equal('directionReviewed' in stats, false);
@@ -54,7 +57,9 @@ test('analytics excludes missing excursions/R and open trades, while retaining r
 test('analytics with no measurements shows missing values rather than zero', () => {
   const c = harness();
   const s = c.analyticsSummary([closed(10, '', {mfe: '', mae: '  '})]);
-  assert.equal(s.avgR, null);
+  assert.equal(s.avgWinningR, null);
+  assert.equal(s.avgLosingR, null);
+  assert.equal(s.winLossRatio, null);
   assert.equal(s.avgMfe, null);
   assert.equal(s.avgMae, null);
 });
@@ -200,7 +205,7 @@ test('trade dialog opens for legacy, saved-risk-distance, and missing-risk trade
     assert.equal(context.loadingTradeDialog, false);
     assert.equal(JSON.stringify(trade), before, 'Opening the dialog must not mutate the saved trade');
     if (trade.risk) {
-      assert.equal(context.$('editRiskDistance').value, overrides.riskDistance || '2.000');
+      assert.equal(context.$('editRiskDistance').value, overrides.riskDistance || '');
       assert.equal(context.$('editMfePrice').value, '104.0000');
       assert.equal(context.$('editMaePrice').value, '98.0000');
       assert.equal(context.$('editMfeCalculated').textContent, 'Calculated MFE: +2.00R');
