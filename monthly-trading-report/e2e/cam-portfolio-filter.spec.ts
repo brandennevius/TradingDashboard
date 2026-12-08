@@ -52,7 +52,9 @@ test("Cam can filter historical and unassigned portfolios in the journal", async
 
   await page.getByRole("button", { name: "Playbook", exact: true }).click();
   const playbook = picker("playbookPortfolio");
+  await expect(playbook.getByRole("button")).toHaveText("Retired account");
   await playbook.getByRole("button").click();
+  await playbook.getByRole("checkbox", { name: "Retired account", exact: true }).uncheck();
   await playbook.getByRole("checkbox", { name: "No portfolio", exact: true }).check();
   await expect(page.locator("#playbookPageSummary")).toContainText("of 2");
   expect(errors).toEqual([]);

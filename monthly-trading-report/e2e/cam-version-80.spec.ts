@@ -27,11 +27,14 @@ test("Cam's hosted journal applies shared dates, compares R, filters Playbook an
   await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
 
   const nav = (name: string) => page.locator("aside").getByRole("button", { name, exact: true });
+  const setupPicker = (id: string) => page.locator(`.multi-check[data-select-id="${id}"]`);
+  const analyticsSetup = setupPicker("analyticsSetup");
   await nav("Setup Analytics").click();
-  await page.locator("#analyticsSetup").selectOption("Sample");
+  await analyticsSetup.getByRole("button").click();
+  await analyticsSetup.getByRole("checkbox", { name: "Sample", exact: true }).check();
   await page.locator('[data-date-target="analyticsStartDate"]').click();
   await page.locator('[data-range="today"]').click();
-  for (const prefix of ["analytics", "report", "logReport"]) {
+  for (const prefix of ["analytics", "report", "logReport", "playbook"]) {
     await expect(page.locator(`#${prefix}StartDate`)).toHaveValue(date);
     await expect(page.locator(`#${prefix}EndDate`)).toHaveValue(date);
   }
@@ -45,11 +48,18 @@ test("Cam's hosted journal applies shared dates, compares R, filters Playbook an
   await expect(stat("Total R")).toHaveText("1.00R");
   await expect(stat("Avg MFE")).toHaveText("4.00R");
   await expect(stat("Avg MAE")).toHaveText("-1.00R");
-  await page.locator("#analyticsSetup").selectOption("__NONE__");
+  await analyticsSetup.getByRole("button").click();
+  await analyticsSetup.getByRole("checkbox", { name: "Sample", exact: true }).uncheck();
+  await analyticsSetup.getByRole("checkbox", { name: "No Setup", exact: true }).check();
   await expect(stat("Trades")).toHaveText("1");
   await nav("Data Health").click();
   await expect(page.locator("#healthMissingRisk")).toHaveText("0");
   await nav("Trade Log").click();
+  await expect(page.locator("#tradeList tr")).toHaveCount(1);
+  await expect(page.locator("#tradeList")).toContainText("NONE");
+  const logSetup = setupPicker("logReportSetup");
+  await logSetup.getByRole("button").click();
+  await logSetup.getByRole("checkbox", { name: "No Setup", exact: true }).uncheck();
   await expect(page.locator("#tradeList tr")).toHaveCount(4);
   const secondary = page.locator('#tradeLogView [data-sort-key="secondary"]');
   await secondary.click();

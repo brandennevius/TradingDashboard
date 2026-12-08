@@ -139,7 +139,7 @@
         <div class="section-head">
           <div>
             <h2>Shared Report Filters</h2>
-            <p class="tight">These are the same filters used on the Dashboard. Changing them here updates both the Dashboard and Trade Log.</p>
+            <p class="tight">These filters also apply to Dashboard, Setup Analytics, Playbook, and Data Health.</p>
           </div>
           <button id="resetLogReportFilters" type="button">Reset Filters</button>
         </div>
@@ -384,9 +384,9 @@
         <div class="grid compare-filter-grid">
           <label>Start Date<div class="date-filter-wrap"><input type="hidden" id="analyticsStartDate" /><button type="button" class="datePickerBtn" data-date-target="analyticsStartDate">All start dates</button></div></label>
           <label>End Date<div class="date-filter-wrap"><input type="hidden" id="analyticsEndDate" /><button type="button" class="datePickerBtn" data-date-target="analyticsEndDate">All end dates</button></div></label>
-          <label>Setup<select id="analyticsSetup"><option value="">Select setup</option></select></label>
-          <label>Version<select id="analyticsVersion"><option value="all">All Versions</option></select></label>
-          <label>Grade<select id="analyticsGrade"><option value="">All grades</option></select></label>
+          <label>Setup<select id="analyticsSetup" multiple><option value="">All setups</option></select></label>
+          <label>Setup Version<select id="analyticsVersion"><option value="all">All Versions</option></select></label>
+          <label>Grade<select id="analyticsGrade" multiple><option value="">All grades</option></select></label>
           <label>Direction<select id="analyticsDirection"><option value="">All directions</option><option>Long</option><option>Short</option></select></label>
         </div>
       </section>
@@ -471,15 +471,20 @@
         </div>
       </header>
       <section class="card report-filters-card">
-        <div class="section-head"><div><h2>Playbook Filters</h2><p class="tight">Filter To A Setup Or Grade To Review Your Best Examples.</p></div></div>
+        <div class="section-head">
+          <div><h2>Playbook Filters</h2><p class="tight">Shared filters also apply to Dashboard, Trade Log, Setup Analytics, and Data Health.</p></div>
+          <button type="button" id="resetPlaybookFilters">Reset Filters</button>
+        </div>
         <div class="grid filters-grid">
+          <label>Start Date<div class="date-filter-wrap"><input type="hidden" id="playbookStartDate" /><button type="button" class="datePickerBtn" data-date-target="playbookStartDate">All start dates</button></div></label>
+          <label>End Date<div class="date-filter-wrap"><input type="hidden" id="playbookEndDate" /><button type="button" class="datePickerBtn" data-date-target="playbookEndDate">All end dates</button></div></label>
           <label>Setup<select id="playbookSetup" multiple><option value="">All setups</option></select></label>
-          <label>Grade<select id="playbookGrade" multiple><option value="">All grades</option></select></label>
-          <label>Portfolio<select id="playbookPortfolio" multiple><option value="">All portfolios</option></select></label>
-          <label>Mistake<select id="playbookMistake" multiple><option value="">All mistake tags</option></select></label>
           <label>Secondary Tag<select id="playbookSecondary" multiple><option value="">All secondary tags</option></select></label>
           <label>Analytics Field<select id="playbookAnalyticsField"><option value="">All fields</option></select></label>
           <label>Analytics Answer<select id="playbookAnalyticsAnswer" disabled><option value="">Any answer</option></select></label>
+          <label>Mistake<select id="playbookMistake" multiple><option value="">All mistake tags</option></select></label>
+          <label>Portfolio<select id="playbookPortfolio" multiple><option value="">All portfolios</option></select></label>
+          <label>Grade<select id="playbookGrade" multiple><option value="">All grades</option></select></label>
           <label>Only Trades With Screenshots<select id="playbookScreenshots"><option value="">All trades</option><option value="yes">With screenshots only</option></select></label>
         </div>
       </section>
