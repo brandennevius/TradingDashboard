@@ -32,6 +32,7 @@ test("Cam's hosted journal applies shared dates, compares R, filters Playbook an
   await nav("Setup Analytics").click();
   await analyticsSetup.getByRole("button").click();
   await analyticsSetup.getByRole("checkbox", { name: "Sample", exact: true }).check();
+  await analyticsSetup.getByRole("button").click();
   await page.locator('[data-date-target="analyticsStartDate"]').click();
   await page.locator('[data-range="today"]').click();
   for (const prefix of ["analytics", "report", "logReport", "playbook"]) {
