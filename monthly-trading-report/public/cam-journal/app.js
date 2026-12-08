@@ -459,9 +459,9 @@ function getReportFilteredTrades() {
     if (start && d && d < start) return false;
     if (end && d && d > end) return false;
     if (!valueMatchesAny((t.ticker || t.symbol || '').toUpperCase(), tickers)) return false;
-    if (!valueMatchesAny(t.setup || '', setupsSelected)) return false;
+    if (!valueMatchesAny(reportSetupName(t.setup), setupsSelected)) return false;
     if (!valueMatchesAny(portfolioFilterKey(t.portfolioTag), portfoliosSelected)) return false;
-    if (direction && (t.direction || '') !== direction) return false;
+    if (!valueMatchesAny(t.direction, direction ? [direction] : [])) return false;
     if (!valueMatchesAny(getWinLoss(t), resultsSelected)) return false;
     if (gradesSelected.length) {
       const g = String(t.grade || '').trim() || 'Ungraded';
@@ -1189,36 +1189,37 @@ function parseIsoDate(value) {
 function isoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
-const reportDatePrefixes = ['report', 'logReport', 'analytics'];
-function setReportDateInputs(suffix, value) {
-  reportDatePrefixes.forEach(prefix => {
-    const input = $(prefix + suffix);
-    if (input) input.value = value || '';
-  });
-}
+const sharedReportFilters = [
+  ['reportStartDate', 'logReportStartDate', 'analyticsStartDate', 'playbookStartDate'],
+  ['reportEndDate', 'logReportEndDate', 'analyticsEndDate', 'playbookEndDate'],
+  ['reportSetup', 'logReportSetup', 'analyticsSetup', 'playbookSetup'],
+  ['reportGrade', 'logReportGrade', 'analyticsGrade', 'playbookGrade'],
+  ['reportPortfolio', 'logReportPortfolio', 'playbookPortfolio'],
+  ['reportMistakeTag', 'logReportMistakeTag', 'playbookMistake'],
+  ['reportSecondaryTag', 'logReportSecondaryTag', 'playbookSecondary'],
+  ['reportDirection', 'logReportDirection', 'analyticsDirection'],
+  ['reportTicker', 'logReportTicker'],
+  ['reportResult', 'logReportResult']
+];
 function setReportDateRange(start, end) {
-  setReportDateInputs('StartDate', start);
-  setReportDateInputs('EndDate', end);
+  $('reportStartDate').value = start || '';
+  $('reportEndDate').value = end || '';
+  syncSharedReportFilter('reportStartDate');
+  syncSharedReportFilter('reportEndDate');
   updateDatePickerLabels();
   refreshReportsAndTradeLog();
 }
-function reportPairId(id) { return id.startsWith('logReport') ? id.replace('logReport','report') : id.replace('report','logReport'); }
-function syncReportPair(changedId) {
-  const date = /^(?:report|logReport|analytics)(StartDate|EndDate)$/.exec(changedId);
-  const input = $(changedId);
-  const other = $(reportPairId(changedId));
-  if (date && input) {
-    setReportDateInputs(date[1], input.value);
-  } else if (other && input) {
-    if (input.multiple || other.multiple) {
-      setSelectValues(other.id, getSelectValues(changedId));
-      refreshMultiSelectUI(other.id);
-      refreshMultiSelectUI(changedId);
-    } else {
-      other.value = input.value;
+function syncSharedReportFilter(changedId) {
+  const group = sharedReportFilters.find(ids => ids.includes(changedId));
+  const source = $(changedId);
+  const values = source.multiple ? getSelectValues(changedId) : null;
+  group.forEach(id => {
+    if (id !== changedId) {
+      if (values) setSelectValues(id, values);
+      else $(id).value = source.value;
     }
-  }
-  updateDatePickerLabels();
+    if (values) refreshMultiSelectUI(id);
+  });
 }
 function updateDatePickerLabels() {
   document.querySelectorAll('.datePickerBtn').forEach(btn => {
@@ -1309,7 +1310,7 @@ function openDatePicker(anchorBtn) {
       renderWatchlist();
       return;
     }
-    syncReportPair(target);
+    syncSharedReportFilter(target);
     updateDatePickerLabels();
     closeDatePicker();
     refreshReportsAndTradeLog();
@@ -1394,7 +1395,10 @@ function outsideDatePicker(event) {
 }
 function closeDatePicker() { document.querySelectorAll('.date-picker-popover').forEach(p => p.remove()); }
 
-const MULTI_SELECT_IDS = ['reportTicker','reportSetup','reportPortfolio','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportTicker','logReportSetup','logReportPortfolio','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag','compareGradeA','compareGradeB','playbookSetup','playbookGrade','playbookPortfolio','playbookMistake','playbookSecondary'];
+const MULTI_SELECT_IDS = [
+  ...sharedReportFilters.flat().filter(id => $(id).multiple),
+  'compareGradeA', 'compareGradeB'
+];
 
 function labelForMultiSelect(select) {
   const selected = Array.from(select.selectedOptions || []).filter(o => o.value);
@@ -1493,28 +1497,35 @@ function refreshPortfolioFilterOptions(...ids) {
   });
 }
 
+function reportSetupName(value) {
+  const name = String(value || '').trim();
+  return name.toLowerCase() === 'other' ? '' : name;
+}
+
 function refreshReportFilterOptions() {
-  updateDatePickerLabels();
   const tickers = uniqueSorted(trades.map(t => (t.ticker || t.symbol || '').toUpperCase()));
-  ['reportTicker','logReportTicker'].forEach(id => { const sel = $(id); if (!sel) return; const cur = getSelectValues(id); sel.innerHTML = optionListMulti(tickers, 'All tickers', cur); setSelectValues(id, cur.filter(v=>tickers.includes(v))); });
-  const setupNames = uniqueSorted([...setups.map(s=>s.name), ...trades.map(t=>t.setup)]);
-  ['reportSetup','logReportSetup'].forEach(id => { const sel = $(id); if (!sel) return; const cur = getSelectValues(id); sel.innerHTML = optionListMulti(setupNames, 'All setups', cur); setSelectValues(id, cur.filter(v=>setupNames.includes(v))); });
-  refreshPortfolioFilterOptions('reportPortfolio', 'logReportPortfolio');
+  $('reportTicker').innerHTML = optionListMulti(tickers, 'All tickers', getSelectValues('reportTicker'));
+  const names = uniqueSorted([...setups.map(s => s.name), ...trades.map(t => t.setup)].map(reportSetupName));
+  const setupsForFilter = tagOptionsWithNone(names, 'No Setup');
+  $('reportSetup').innerHTML = optionListMultiObjects(setupsForFilter, 'All setups', getSelectValues('reportSetup'));
+  refreshPortfolioFilterOptions('reportPortfolio');
+
   normalizeTags();
-  const secondaryNames = tagNames(tags.secondary);
-  const mistakeNames = tagNames(tags.mistakes);
-  ['reportSecondaryTag','logReportSecondaryTag'].forEach(id => { const sel = $(id); if (!sel) return; const cur = getSelectValues(id); const opts = tagOptionsWithNone(tags.secondary, 'No Secondary Tag'); sel.innerHTML = optionListMultiObjects(opts, 'All secondary tags', cur); setSelectValues(id, cur.filter(v=>v==='__NONE__' || secondaryNames.includes(v))); });
-  ['reportMistakeTag','logReportMistakeTag'].forEach(id => { const sel = $(id); if (!sel) return; const cur = getSelectValues(id); const opts = tagOptionsWithNone(tags.mistakes, 'No Mistake'); sel.innerHTML = optionListMultiObjects(opts, 'All mistake tags', cur); setSelectValues(id, cur.filter(v=>v==='__NONE__' || mistakeNames.includes(v))); });
-  const grades = uniqueSorted(trades.map(t => (t.grade || '').trim() || 'Ungraded'));
-  const ordered = GRADE_ORDER.filter(g=>grades.includes(g));
-  const extras = grades.filter(g=>!ordered.includes(g));
-  const gradeOptions = [...ordered, ...extras];
-  ['reportGrade','logReportGrade'].forEach(id => { const sel = $(id); if (!sel) return; const cur = getSelectValues(id); sel.innerHTML = optionListMulti(gradeOptions, 'All grades', cur); setSelectValues(id, cur.filter(v=>gradeOptions.includes(v))); });
-  ['reportDirection'].forEach(id => { const other = $(reportPairId(id)); if (other && $(id)) other.value = $(id).value; });
-  ['reportResult','logReportResult'].forEach(id => {
-    const selected = getSelectValues(id);
-    setSelectValues(id, selected.filter(value => ['Win','Loss','BE','Open'].includes(value)));
+  const secondaryNames = uniqueSorted([...tagNames(tags.secondary), ...trades.map(t => t.secondaryTag)]);
+  const mistakeNames = uniqueSorted([...tagNames(tags.mistakes), ...trades.map(t => t.mistakeTag)]);
+  $('reportSecondaryTag').innerHTML = optionListMultiObjects(tagOptionsWithNone(secondaryNames, 'No Secondary Tag'), 'All secondary tags', getSelectValues('reportSecondaryTag'));
+  $('reportMistakeTag').innerHTML = optionListMultiObjects(tagOptionsWithNone(mistakeNames, 'No Mistake'), 'All mistake tags', getSelectValues('reportMistakeTag'));
+
+  const grades = uniqueSorted(trades.map(t => String(t.grade || '').trim() || 'Ungraded'));
+  const gradeOptions = GRADE_ORDER.filter(g => grades.includes(g)).concat(grades.filter(g => !GRADE_ORDER.includes(g)));
+  $('reportGrade').innerHTML = optionListMulti(gradeOptions, 'All grades', getSelectValues('reportGrade'));
+
+  sharedReportFilters.forEach(([canonicalId, ...mirrors]) => {
+    const source = $(canonicalId);
+    if (source.multiple) mirrors.forEach(id => { $(id).innerHTML = source.innerHTML; });
+    syncSharedReportFilter(canonicalId);
   });
+  updateDatePickerLabels();
   enhanceMultiSelects();
   refreshComparisonOptions();
 }
@@ -1802,41 +1813,8 @@ function renderMonthlyReview() {
   if ($('monthlyReviewNotes')) $('monthlyReviewNotes').value = (monthlyReviews || {})[month] || '';
 }
 function renderPlaybookFilters() {
-  const setupSel = $('playbookSetup');
-  const gradeSel = $('playbookGrade');
-  const mistakeSel = $('playbookMistake');
-  if (setupSel) {
-    const cur = getSelectValues('playbookSetup');
-    const names = uniqueSorted([...setups.map(s=>s.name), ...trades.map(t=>setupNameForTrade(t) || t.setup)]);
-    setupSel.innerHTML = optionListMulti(names, 'All setups', cur);
-    setSelectValues('playbookSetup', cur.filter(v => names.includes(v)));
-  }
-  if (gradeSel) {
-    const cur = getSelectValues('playbookGrade');
-    const grades = uniqueSorted(trades.map(t => String(t.grade || '').trim() || 'Ungraded'));
-    const ordered = GRADE_ORDER.filter(g=>grades.includes(g)).concat(grades.filter(g=>!GRADE_ORDER.includes(g)));
-    gradeSel.innerHTML = optionListMulti(ordered, 'All grades', cur);
-    setSelectValues('playbookGrade', cur.filter(v => ordered.includes(v)));
-  }
-  refreshPortfolioFilterOptions('playbookPortfolio');
-  if (mistakeSel) {
-    const cur = getSelectValues('playbookMistake');
-    normalizeTags();
-    const mistakesForFilter = uniqueSorted([...tagNames(tags.mistakes), ...trades.map(t=>t.mistakeTag)]);
-    mistakeSel.innerHTML = optionListMultiObjects(tagOptionsWithNone(mistakesForFilter, 'No Mistake'), 'All mistake tags', cur);
-    setSelectValues('playbookMistake', cur.filter(v => v === '__NONE__' || mistakesForFilter.includes(v)));
-  }
-  refreshMultiSelectUI('playbookSetup');
-  refreshMultiSelectUI('playbookGrade');
-  refreshMultiSelectUI('playbookPortfolio');
-  const secondary = $('playbookSecondary');
-  const selectedTags = getSelectValues('playbookSecondary');
-  const secondaryNames = uniqueSorted([...tagNames(tags.secondary), ...trades.map(trade => trade.secondaryTag)]);
-  secondary.innerHTML = optionListMultiObjects(tagOptionsWithNone(secondaryNames, 'No Secondary Tag'), 'All secondary tags', selectedTags);
-  setSelectValues('playbookSecondary', selectedTags.filter(tag => tag === '__NONE__' || secondaryNames.includes(tag)));
-
-  const setupSelection = getSelectValues('playbookSetup');
-  const candidates = trades.filter(trade => valueMatchesAny(setupNameForTrade(trade), setupSelection));
+  const setupSelection = getSelectValues('reportSetup');
+  const candidates = trades.filter(trade => valueMatchesAny(reportSetupName(trade.setup), setupSelection));
   const fields = new Map();
   for (const trade of candidates) {
     for (const field of analyticsFieldsForTrade(trade)) {
@@ -1854,8 +1832,6 @@ function renderPlaybookFilters() {
   answerSelect.innerHTML = optionList(answers, 'Any answer', selectedAnswer);
   answerSelect.disabled = !fieldSelect.value;
 
-  refreshMultiSelectUI('playbookMistake');
-  refreshMultiSelectUI('playbookSecondary');
 }
 function playbookAnalyticsAnswer(trade, field) {
   const value = trade.analytics?.custom?.[field];
@@ -1932,20 +1908,10 @@ function renderPlaybookPagination(total) {
 function renderPlaybook() {
   const wrap = $('playbookCards'); if (!wrap) return;
   renderPlaybookFilters();
-  const setupsSelected = getSelectValues('playbookSetup');
-  const gradesSelected = getSelectValues('playbookGrade');
-  const portfoliosSelected = getSelectValues('playbookPortfolio');
-  const mistakesSelected = getSelectValues('playbookMistake');
-  const secondaryTags = getSelectValues('playbookSecondary');
   const field = $('playbookAnalyticsField').value;
   const answer = $('playbookAnalyticsAnswer').value;
-  const onlyShots = $('playbookScreenshots')?.value === 'yes';
-  let list = trades.filter(t => {
-    if (!valueMatchesAny(setupNameForTrade(t), setupsSelected)) return false;
-    if (!valueMatchesAny(String(t.grade || '').trim() || 'Ungraded', gradesSelected)) return false;
-    if (!valueMatchesAny(portfolioFilterKey(t.portfolioTag), portfoliosSelected)) return false;
-    if (!valueMatchesAny(t.mistakeTag || '', mistakesSelected)) return false;
-    if (!valueMatchesAny(t.secondaryTag, secondaryTags)) return false;
+  const onlyShots = $('playbookScreenshots').value === 'yes';
+  const list = getReportFilteredTrades().filter(t => {
     if (field) {
       const recorded = playbookAnalyticsAnswer(t, field);
       if (recorded === null || (answer && recorded !== answer)) return false;
@@ -2445,23 +2411,35 @@ function refreshReportsAndTradeLog() {
   renderTrades();
   renderDataHealth();
   renderSetupAnalytics();
+  playbookPage = 1;
+  renderPlaybook();
 }
-['analyticsStartDate','analyticsEndDate','reportStartDate','reportEndDate','reportTicker','reportSetup','reportPortfolio','reportDirection','reportResult','reportGrade','reportSecondaryTag','reportMistakeTag','logReportStartDate','logReportEndDate','logReportTicker','logReportSetup','logReportPortfolio','logReportDirection','logReportResult','logReportGrade','logReportSecondaryTag','logReportMistakeTag'].forEach(id => {
-  const el = $(id);
-  if (!el) return;
-  const handler = () => { syncReportPair(id); refreshReportsAndTradeLog(); };
-  el.addEventListener('input', handler);
-  el.addEventListener('change', handler);
-});
-if ($('resetLogReportFilters')) $('resetLogReportFilters').addEventListener('click', () => $('resetReportFilters').click());
-$('resetReportFilters').addEventListener('click', () => {
-  setReportDateInputs('StartDate', '');
-  setReportDateInputs('EndDate', '');
-  ['reportDirection','logReportDirection'].forEach(id => { if ($(id)) $(id).value = ''; });
-  MULTI_SELECT_IDS.forEach(id => setSelectValues(id, []));
+for (const group of sharedReportFilters) {
+  for (const id of group) {
+    $(id).addEventListener('change', () => {
+      syncSharedReportFilter(id);
+      if (group[0] === 'reportSetup') $('analyticsVersion').value = 'all';
+      updateDatePickerLabels();
+      refreshReportsAndTradeLog();
+    });
+  }
+}
+function resetSharedReportFilters() {
+  sharedReportFilters.forEach(([id]) => {
+    if ($(id).multiple) setSelectValues(id, []);
+    else $(id).value = '';
+    syncSharedReportFilter(id);
+  });
+  $('analyticsVersion').value = 'all';
   updateDatePickerLabels();
-  refreshAllMultiSelectUI();
   refreshReportsAndTradeLog();
+}
+['resetReportFilters', 'resetLogReportFilters', 'resetAnalyticsFilters'].forEach(id => {
+  $(id).addEventListener('click', resetSharedReportFilters);
+});
+$('resetPlaybookFilters').addEventListener('click', () => {
+  ['playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'].forEach(id => { $(id).value = ''; });
+  resetSharedReportFilters();
 });
 
 if ($('clearBtn')) $('clearBtn').addEventListener('click', () => {
@@ -3542,10 +3520,7 @@ async function bootJournal() {
 
 ['monthlyReviewMonth'].forEach(id => { if ($(id)) $(id).addEventListener('change', renderMonthlyReview); });
 if ($('saveMonthlyReviewNotes')) $('saveMonthlyReviewNotes').addEventListener('click', () => { const m = $('monthlyReviewMonth')?.value || currentMonthKey(); monthlyReviews[m] = $('monthlyReviewNotes')?.value || ''; saveMonthlyReviews(); alert('Monthly notes saved.'); });
-[
-  'playbookSetup', 'playbookGrade', 'playbookPortfolio', 'playbookMistake',
-  'playbookSecondary', 'playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'
-].forEach(id => $(id)?.addEventListener('change', () => {
+['playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'].forEach(id => $(id)?.addEventListener('change', () => {
   if (id === 'playbookAnalyticsField') $('playbookAnalyticsAnswer').value = '';
   playbookPage = 1;
   renderPlaybook();
@@ -3743,42 +3718,20 @@ function readTradeAnalytics(existing) {
   };
 }
 function analyticsTradeVersion(t) { return Number(t?.analytics?.setupVersion || t?.setupScore?.setupVersion || 1); }
-function analyticsSetupKey(trade) {
-  const name = String(trade.setup || '').trim();
-  return !name || name.toLowerCase() === 'other' ? '__NONE__' : name;
-}
 function analyticsFilteredTrades() {
-  const setup = $('analyticsSetup').value;
   const version = $('analyticsVersion').value;
-  const grade = $('analyticsGrade').value;
-  const direction = $('analyticsDirection').value;
-  const start = $('reportStartDate').value;
-  const end = $('reportEndDate').value;
-  return trades.filter(trade => {
-    const date = tradeDateValue(trade);
-    return (!start || !date || date >= start) && (!end || !date || date <= end)
-      && (!setup || analyticsSetupKey(trade).toLowerCase() === setup.toLowerCase())
-      && (version === 'all' || analyticsTradeVersion(trade) === Number(version))
-      && (!grade || (trade.grade || 'Ungraded') === grade)
-      && (!direction || String(trade.direction || '').toLowerCase() === direction.toLowerCase());
-  });
+  return getReportFilteredTrades().filter(trade => version === 'all' || analyticsTradeVersion(trade) === Number(version));
 }
 function pct(n,d){ return d ? `${(100*n/d).toFixed(1)}%` : '—'; }
 function renderSetupAnalyticsOptions() {
-  const setupSelect = $('analyticsSetup');
-  const selection = setupSelect.value;
-  const names = uniqueSorted([...setups.map(setup => setup.name), ...trades.map(trade => trade.setup)])
-    .filter(name => name.toLowerCase() !== 'other');
-  const options = [{ value: '__NONE__', label: 'No Setup' }, ...names.map(name => ({ value: name, label: name }))];
-  setupSelect.innerHTML = optionListMultiObjects(options, 'Select setup', [selection]);
-  const setup = getSetupByName(setupSelect.value);
+  const selectedSetups = getSelectValues('reportSetup');
+  const setup = selectedSetups.length === 1 ? getSetupByName(selectedSetups[0]) : null;
   const versions = $('analyticsVersion');
   const selectedVersion = versions.value;
   versions.innerHTML = '<option value="all">All Versions</option>' +
     (setup?.versions || []).map(version => `<option value="${Number(version.version)}">${setupVersionLabel(version.version)}</option>`).join('');
   if (Array.from(versions.options).some(option => option.value === selectedVersion)) versions.value = selectedVersion;
-  const grades = $('analyticsGrade');
-  grades.innerHTML = optionList(GRADE_ORDER, 'All grades', grades.value);
+  versions.disabled = versions.options.length === 1;
 }
 function analyticsNumber(value) {
   if (value === null || value === undefined || String(value).trim() === '') return null;
@@ -3825,13 +3778,8 @@ function analyticsStat(label,value){ return `<div class="stat"><span>${escapeHtm
 function renderSetupAnalytics() {
   if (!$('setupAnalyticsView')) return;
   renderSetupAnalyticsOptions();
-  const setupName = $('analyticsSetup')?.value || '';
+  const setupSelection = getSelectValues('reportSetup');
   const list = analyticsFilteredTrades();
-  if (!setupName) {
-    $('analyticsHealth').innerHTML = '<p class="empty">Select a setup to review its analytics.</p>';
-    ['analyticsBreakdowns', 'analyticsMistakeBody'].forEach(id => $(id).innerHTML = '');
-    return;
-  }
   const stats = analyticsSummary(list);
   $('analyticsHealth').innerHTML = [
     analyticsStat('Trades', stats.trades),
@@ -3841,10 +3789,11 @@ function renderSetupAnalytics() {
     analyticsStat('Avg MAE', analyticsR(stats.avgMae))
   ].join('');
   const reviewed = list.filter(t => String(t.status || 'Closed').toLowerCase() === 'closed' && t.analytics);
-  const setup = getSetupByName(setupName);
   const fieldMap = new Map();
-  (setup?.versions || []).forEach(version => (version.analyticsFields || []).forEach(field => fieldMap.set(field.id, field)));
-  (setup?.analyticsFields || []).forEach(field => fieldMap.set(field.id, field));
+  setups.filter(setup => valueMatchesAny(reportSetupName(setup.name), setupSelection)).forEach(setup => {
+    (setup.versions || []).forEach(version => (version.analyticsFields || []).forEach(field => fieldMap.set(field.id, field)));
+    (setup.analyticsFields || []).forEach(field => fieldMap.set(field.id, field));
+  });
   reviewed.forEach(trade => (trade.analytics.fieldsSnapshot || []).forEach(field => fieldMap.set(field.id, field)));
   $('analyticsBreakdowns').innerHTML = [...fieldMap.values()].map(field => renderAnalyticsFieldBreakdown(field, list)).join('') || '<p class="empty">No custom analytics fields yet. Add them in Setup Builder.</p>';
   const mistakes = new Map();
@@ -3874,13 +3823,7 @@ function renderAnalyticsFieldBreakdown(field, list) {
   return `<div class="analytics-breakdown-block"><h3>${escapeHtml(field.label)}</h3><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Value</th><th>Trades</th><th>Win %</th>${analyticsPerformanceLabels.map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 if($('addAnalyticsFieldBtn')) $('addAnalyticsFieldBtn').addEventListener('click',()=>{const draft=readSetupDraft();draft.analyticsFields=draft.analyticsFields||[];draft.analyticsFields.push({id:analyticsFieldId(),label:'',type:'yesno',options:[]});fillSetupForm(draft,$('setupSaveMode')?.value||'edit');});
-['analyticsSetup','analyticsVersion','analyticsGrade','analyticsDirection'].forEach(id=>{if($(id))$(id).addEventListener('change',()=>{if(id==='analyticsSetup'&&$('analyticsVersion'))$('analyticsVersion').value='all';renderSetupAnalytics();});});
-$('resetAnalyticsFilters')?.addEventListener('click', () => {
-  $('analyticsVersion').value = 'all';
-  $('analyticsGrade').value = '';
-  $('analyticsDirection').value = '';
-  setReportDateRange('', '');
-});
+$('analyticsVersion').addEventListener('change', renderSetupAnalytics);
 if($('editSetup')) $('editSetup').addEventListener('change',()=>{const t=trades.find(x=>x.id===$('editId').value)||{};renderTradeCustomAnalytics(String(t.setup || '').toLowerCase() === String($('editSetup').value).toLowerCase() ? t : {setup:$('editSetup').value});});
 ['editMfePrice','editMaePrice'].forEach(id => {
   const input = $(id);

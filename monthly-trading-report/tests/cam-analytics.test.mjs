@@ -27,7 +27,8 @@ function harness() {
   });
   ['average', 'hasDefinedR', 'getRMultiple', 'validRValue', 'getWinLoss', 'deepClone', 'getSetupByName',
     'analyticsNumber', 'analyticsSummary', 'analyticsFieldsForTrade', 'readTradeAnalytics', 'analyticsTradeVersion',
-    'analyticsFilteredTrades', 'analyticsSetupKey', 'tradeDateValue', 'setupSnapshot'].forEach(name => vm.runInContext(functionSource(name), context));
+    'analyticsFilteredTrades', 'getReportFilteredTrades', 'getSelectValues', 'valueMatchesAny',
+    'reportSetupName', 'portfolioFilterKey', 'tradeDateValue', 'setupSnapshot'].forEach(name => vm.runInContext(functionSource(name), context));
   return context;
 }
 const closed = (pl, risk, analytics) => ({pl, risk, analytics, status: 'Closed'});
@@ -138,9 +139,9 @@ test('setup snapshots deep-copy analytics without altering grading criteria', ()
 test('analytics filters distinguish frozen review versions and direction', () => {
   const c = harness();
   c.trades = [{setup: 'BBC', direction: 'Long', grade: 'A', analytics: {setupVersion: 1}}, {setup: 'BBC', direction: 'Short', grade: 'A', analytics: {setupVersion: 2}}];
-  c.$('analyticsSetup').value = 'BBC'; c.$('analyticsVersion').value = '2'; c.$('analyticsDirection').value = 'Short';
+  c.$('reportSetup').value = 'BBC'; c.$('analyticsVersion').value = '2'; c.$('reportDirection').value = 'Short';
   assert.equal(c.analyticsFilteredTrades().length, 1);
-  c.$('analyticsGrade').value = 'B';
+  c.$('reportGrade').value = 'B';
   assert.equal(c.analyticsFilteredTrades().length, 0);
 });
 
