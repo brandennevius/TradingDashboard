@@ -1,5 +1,7 @@
 "use client";
 
+import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
@@ -63,6 +65,7 @@ function CohortResult({ summary }: { summary: StrategySummary }) {
 }
 
 export default function StrategyAnalyzerPage() {
+  const demo = useDemoPortfolio();
   const [data, setData] = useState<PageData>({
     trades: [],
     templates: [],
@@ -87,10 +90,10 @@ export default function StrategyAnalyzerPage() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    fetch("/api/journal/branden/trade-log", {
+    (demo ? demoRead() : fetch("/api/journal/branden/trade-log", {
       cache: "no-cache",
       signal: controller.signal
-    })
+    }))
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok || !payload.user)
@@ -227,7 +230,7 @@ export default function StrategyAnalyzerPage() {
         </div>
         <Link
           className="sa-secondary-link"
-          href="/journal/branden/setup-builder"
+          href={demo ? "/demo/setup-builder" : "/journal/branden/setup-builder"}
         >
           Open Setup Builder →
         </Link>
@@ -261,7 +264,7 @@ export default function StrategyAnalyzerPage() {
             checklist answers. The analyzer will compare those saved answers
             here.
           </p>
-          <Link href="/journal/branden/setup-builder">
+          <Link href={demo ? "/demo/setup-builder" : "/journal/branden/setup-builder"}>
             Go to Setup Builder →
           </Link>
         </div>
@@ -756,7 +759,7 @@ export default function StrategyAnalyzerPage() {
                             <tr key={trade.id}>
                               <th scope="row">
                                 <Link
-                                  href={`/journal/branden/dashboard?${new URLSearchParams({ tradeId: trade.id })}`}
+                                  href={`${demo ? "/demo/trade-log" : "/journal/branden/dashboard"}?${new URLSearchParams({ tradeId: trade.id })}`}
                                   target="_blank"
                                   rel="noreferrer"
                                   aria-label={`Review ${trade.symbol} (opens in a new tab)`}

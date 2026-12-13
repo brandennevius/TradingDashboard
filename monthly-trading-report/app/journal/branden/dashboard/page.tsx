@@ -1,5 +1,7 @@
 "use client";
 
+import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import dynamic from "next/dynamic";
@@ -197,6 +199,7 @@ function longestTradeStreak(trades: TradeLogEntry[], status: "WIN" | "LOSS") {
 }
 
 export default function BrandenDashboardPage() {
+  const demo = useDemoPortfolio();
   const [tradeId, setTradeId] = useState("");
   const [user, setUser] = useState<TraderUser | null>(null);
   const [trades, setTrades] = useState<TradeLogEntry[]>([]);
@@ -206,13 +209,13 @@ export default function BrandenDashboardPage() {
   const [portfolioMeta, setPortfolioMeta] = useState<Record<string, { currentEquity?: number }>>({});
   const [setupTemplates, setSetupTemplates] = useState<SetupChecklistTemplate[]>([]);
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection("");
-  const [startDate, setStartDate] = useState(currentMonthStartDate());
-  const [endDate, setEndDate] = useState(currentDate());
+  const [startDate, setStartDate] = useState(demo ? "2026-09-21" : currentMonthStartDate());
+  const [endDate, setEndDate] = useState(demo ? "2026-12-13" : currentDate());
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setTradeId(new URLSearchParams(window.location.search).get("tradeId") || "");
+    if (!demo) setTradeId(new URLSearchParams(window.location.search).get("tradeId") || "");
   }, []);
 
   useEffect(() => {
@@ -223,8 +226,8 @@ export default function BrandenDashboardPage() {
       setIsLoading(true);
       setError("");
       const [response, equityResponse] = await Promise.all([
-        fetch("/api/journal/branden/trade-log", { cache: "no-cache" }),
-        fetch("/api/journal/branden/equity-history", { cache: "no-cache" }).catch(() => null)
+        demo ? demoRead() : fetch("/api/journal/branden/trade-log", { cache: "no-cache" }),
+        demo ? Promise.resolve(Response.json({ equityHistory: [] })) : fetch("/api/journal/branden/equity-history", { cache: "no-cache" }).catch(() => null)
       ]);
       const equityData = await equityResponse?.json().catch(() => ({}));
       const data = (await response.json().catch(() => ({}))) as DashboardResponse;
@@ -401,7 +404,7 @@ export default function BrandenDashboardPage() {
         {!isLoading ? (
           <>
             <div className="trade-chart-rows">
-              <PositionSizeChart key={activePortfolio} equityHistory={equityHistory} equityPortfolios={equityPortfolios} equityError={equityError} trades={visibleTrades} portfolio={activePortfolio} startDate={startDate} endDate={endDate} suggestedBudget={activePortfolio === "CF_Statement" && portfolioMeta[activePortfolio]?.currentEquity ? Math.max(0, portfolioMeta[activePortfolio].currentEquity! - ACCOUNT_LOSS_THRESHOLD_DOLLARS) : undefined} />
+              <PositionSizeChart key={activePortfolio} equityHistory={equityHistory} equityPortfolios={equityPortfolios} equityError={equityError} trades={visibleTrades} portfolio={activePortfolio} startDate={startDate} endDate={endDate} suggestedBudget={demo ? 50000 : activePortfolio === "CF_Statement" && portfolioMeta[activePortfolio]?.currentEquity ? Math.max(0, portfolioMeta[activePortfolio].currentEquity! - ACCOUNT_LOSS_THRESHOLD_DOLLARS) : undefined} />
 
               <div className="trade-chart-row trade-chart-row-two">
                 <article className="trade-chart-panel top-chart">

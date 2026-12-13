@@ -1,5 +1,7 @@
 "use client";
 
+import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DragEvent } from "react";
@@ -405,6 +407,7 @@ function syncTemplate(template: SetupChecklistTemplate, groups = template.groups
 }
 
 export default function BrandenSetupBuilderPage() {
+  const demo = useDemoPortfolio();
   const [user, setUser] = useState<TraderUser | null>(null);
   const [setupTemplateDrafts, setSetupTemplateDrafts] = useState<SetupChecklistTemplate[]>([]);
   const [setupHistory, setSetupHistory] = useState<SetupChecklistTemplate[]>([]);
@@ -416,7 +419,7 @@ export default function BrandenSetupBuilderPage() {
   const [importingKnowledgeTemplateId, setImportingKnowledgeTemplateId] = useState("");
   const [expandedKnowledgeSourceIds, setExpandedKnowledgeSourceIds] = useState<string[]>([]);
   const [expandedStrategyExampleIds, setExpandedStrategyExampleIds] = useState<string[]>([]);
-  const [expandedSetupTemplateIds, setExpandedSetupTemplateIds] = useState<string[]>([]);
+  const [expandedSetupTemplateIds, setExpandedSetupTemplateIds] = useState<string[]>(demo ? ["analyzer-breakout"] : []);
 
   useEffect(() => {
     let cancelled = false;
@@ -424,7 +427,7 @@ export default function BrandenSetupBuilderPage() {
     async function loadPageData() {
       setIsLoading(true);
       setError("");
-      const setupResponse = await fetch("/api/settings/setup-checklists", { cache: "no-store" });
+      const setupResponse = demo ? await demoRead() : await fetch("/api/settings/setup-checklists", { cache: "no-store" });
       const setupData = await setupResponse.json().catch(() => ({}));
 
       if (cancelled) return;
@@ -1028,7 +1031,7 @@ export default function BrandenSetupBuilderPage() {
               <h3>Setup Builder</h3>
               <span>Changing criteria or grade rules creates a new version. Existing trades keep their assigned version.</span>
             </div>
-            <Link className="trade-muted-button" href="/journal/branden/dashboard">Back to Dashboard</Link>
+            <Link className="trade-muted-button" href={demo ? "/demo/dashboard" : "/journal/branden/dashboard"}>Back to Dashboard</Link>
           </div>
           {setupHistory.length > 0 ? (
             <details>
@@ -1371,7 +1374,7 @@ export default function BrandenSetupBuilderPage() {
                           </div>
                         </div>
                         <div className="setup-knowledge-actions">
-                          <Link className="trade-muted-button" href="/journal/branden/ai-knowledge">Manage AI Knowledge</Link>
+                          {!demo && <Link className="trade-muted-button" href="/journal/branden/ai-knowledge">Manage AI Knowledge</Link>}
                         </div>
                       </div>
                     )}

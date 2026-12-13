@@ -1,5 +1,7 @@
 "use client";
 
+import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { useEffect, useMemo, useState } from "react";
@@ -153,10 +155,11 @@ function calendarActivityLabel(summary: ReturnType<typeof summarizeCalendarRows>
 }
 
 export default function BrandenCalendarPage() {
+  const demo = useDemoPortfolio();
   const [user, setUser] = useState<TraderUser | null>(null);
   const [trades, setTrades] = useState<TradeLogEntry[]>([]);
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection("");
-  const [calendarMonth, setCalendarMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [calendarMonth, setCalendarMonth] = useState(demo ? "2026-11" : new Date().toISOString().slice(0, 7));
   const [selectedCalendarDate, setSelectedCalendarDate] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -168,7 +171,7 @@ export default function BrandenCalendarPage() {
       setIsLoading(true);
       setError("");
 
-      const calendarResponse = await fetch("/api/journal/branden/calendar", { cache: "no-store" });
+      const calendarResponse = demo ? await demoRead() : await fetch("/api/journal/branden/calendar", { cache: "no-store" });
       const calendarData = await calendarResponse.json().catch(() => ({}));
 
       if (!calendarResponse.ok || !calendarData.user) {
@@ -411,7 +414,7 @@ export default function BrandenCalendarPage() {
                       <tr
                         key={`${trade.id}-${row.date}`}
                         onClick={() => {
-                          window.location.href = `/journal/branden/dashboard?tradeId=${encodeURIComponent(trade.id)}`;
+                          window.location.href = `${demo ? "/demo/trade-log" : "/journal/branden/dashboard"}?tradeId=${encodeURIComponent(trade.id)}`;
                         }}
                       >
                         <td><span className="trade-symbol calendar-day-symbol">{trade.symbol}</span></td>

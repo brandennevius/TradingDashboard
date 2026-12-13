@@ -1,5 +1,7 @@
 "use client";
 
+import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { buildMergedTrade, validateMergeSelection, MERGED_TRADE_SOURCE } from "@/lib/trade-merge";
@@ -414,6 +416,7 @@ function tradeSortComparison(
 }
 
 export default function BrandenTradeLogPage() {
+  const demo = useDemoPortfolio();
   const initialStateRef = useRef<ReturnType<typeof initialTradeLogState> | null>(null);
   if (!initialStateRef.current) {
     initialStateRef.current = initialTradeLogState();
@@ -425,6 +428,7 @@ export default function BrandenTradeLogPage() {
   const [marketLoading, setMarketLoading] = useState(true);
   useEffect(() => {
     const controller = new AbortController();
+    if (demo) { setMarketLoading(false); return; }
     setMarketLoading(true);
     fetch("/api/journal/branden/market-context", { cache: "no-store", signal: controller.signal })
       .then(async (r) => { const data = await r.json(); if (!r.ok) throw new Error(data.error || "Market history unavailable."); return data; })
@@ -436,8 +440,8 @@ export default function BrandenTradeLogPage() {
   const [setupTemplates, setSetupTemplates] = useState<SetupChecklistTemplate[]>([]);
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection(initialStateRef.current.portfolio);
   const [filters, setFilters] = useState<Record<TradeFilterKey, string[] | null>>(initialStateRef.current.filters);
-  const [startDate, setStartDate] = useState(initialStateRef.current.startDate);
-  const [endDate, setEndDate] = useState(initialStateRef.current.endDate);
+  const [startDate, setStartDate] = useState(demo ? "2026-09-21" : initialStateRef.current.startDate);
+  const [endDate, setEndDate] = useState(demo ? "2026-12-13" : initialStateRef.current.endDate);
   const [symbolSearch, setSymbolSearch] = useState(initialStateRef.current.symbolSearch);
   const [sort, setSort] = useState<TradeSort | null>(initialStateRef.current.sort);
   const [status, setStatus] = useState("");
@@ -471,7 +475,7 @@ export default function BrandenTradeLogPage() {
       setIsLoading(true);
       setError("");
 
-      const tradeLogResponse = await fetch("/api/journal/branden/trade-log", { cache: "no-cache" });
+      const tradeLogResponse = demo ? await demoRead() : await fetch("/api/journal/branden/trade-log", { cache: "no-cache" });
       const tradeLogData = await tradeLogResponse.json().catch(() => ({}));
 
       if (cancelled) {
@@ -509,6 +513,7 @@ export default function BrandenTradeLogPage() {
   }, []);
 
   useEffect(() => {
+    if (demo) return;
     const params = new URLSearchParams();
     if (startDate !== monthStartDate()) params.set("start", startDate);
     if (endDate !== localDate()) params.set("end", endDate);
@@ -877,6 +882,7 @@ export default function BrandenTradeLogPage() {
       params.set("tradeNavKey", tradeNavKey);
     }
 
+    if (demo) return "/demo/trade-log?tradeId=" + encodeURIComponent(tradeId);
     return `/journal/branden/dashboard?${params.toString()}`;
   }
 
@@ -1343,7 +1349,7 @@ export default function BrandenTradeLogPage() {
                       aria-label="Search trades by ticker"
                     />
 	                  </label>
-	                  <button className="trade-muted-button" type="button" onClick={exportCsv} disabled={isExportingCsv || !filteredTrades.length}>
+	                  {!demo && <><button className="trade-muted-button" type="button" onClick={exportCsv} disabled={isExportingCsv || !filteredTrades.length}>
 	                    {isExportingCsv ? "Preparing CSV..." : "Export CSV"}
 	                  </button>
                     <button className="trade-muted-button" type="button" onClick={() => previewMerge()} disabled={!canEditBrandenJournal || isMerging || selectedVisibleTrades.length < 2}>
@@ -1359,7 +1365,7 @@ export default function BrandenTradeLogPage() {
 	                  </button>
 	                  <button className="trade-muted-button" type="button" onClick={exportReviewDocx} disabled={isExportingReview || !filteredTrades.length}>
 	                    {isExportingReview ? "Generating AI review..." : "AI Review .docx"}
-	                  </button>
+	                  </button></>}
                 </div>
                 <div className="trade-table-wrap">
                   <table className="trade-table">
