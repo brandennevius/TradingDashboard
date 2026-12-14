@@ -80,7 +80,7 @@ type TradeCycle = {
   side: TradeSide;
   entryDate: string;
   openTime: string;
-  firstTransactionId: string;
+  importRowKey: string;
   totalEntryShares: number;
   totalEntryValue: number;
   totalEntryCommission: number;
@@ -360,7 +360,7 @@ function seedCarryoverLots(
       side,
       entryDate,
       openTime,
-      firstTransactionId: "baseline",
+      importRowKey: cycleId,
       totalEntryShares: shares,
       totalEntryValue: displayEntryPrice * shares,
       totalEntryCommission: 0,
@@ -647,15 +647,34 @@ function buildPositionTrades(
     return `${symbol}|${side}`;
   }
 
-  function startCycle(symbol: string, side: TradeSide, entryDate: string, openTime: string, firstTransactionId: string, displayEntryPrice: number) {
-    const id = `cf-cycle:${symbol}:${side}:${entryDate}:${firstTransactionId}`;
+  for (const cycle of cycles) {
+    activeCycleByKey.set(cycleKey(cycle.symbol, cycle.side), cycle.id);
+  }
+
+  function recordedCycleKey(symbol: string, side: TradeSide, row: RawTransactionRow) {
+    return `cf-cycle:${symbol}:${side}:${row.tradeDate}:${row.transactionId}`;
+  }
+
+  function getOrStartCycle(symbol: string, side: TradeSide, row: RawTransactionRow) {
+    const key = cycleKey(symbol, side);
+    const activeId = activeCycleByKey.get(key);
+    if (activeId) {
+      const cycle = cyclesById.get(activeId)!;
+      // Keep the lot linked to its carryover cycle, but retain the existing
+      // journal identity based on the first recorded entry when there is one.
+      if (cycle.importRowKey.startsWith("cf-baseline:")) {
+        cycle.importRowKey = recordedCycleKey(symbol, side, row);
+      }
+      return cycle;
+    }
+    const id = recordedCycleKey(symbol, side, row);
     const cycle: TradeCycle = {
       id,
       symbol,
       side,
-      entryDate,
-      openTime,
-      firstTransactionId,
+      entryDate: row.tradeDate,
+      openTime: row.timeValue,
+      importRowKey: id,
       totalEntryShares: 0,
       totalEntryValue: 0,
       totalEntryCommission: 0,
@@ -670,24 +689,13 @@ function buildPositionTrades(
       stopPrice: 0,
       takeProfitPrice: 0,
       usedMargin: 0,
-      displayEntryPrice
+      displayEntryPrice: row.price
     };
 
     cyclesById.set(id, cycle);
     cycles.push(cycle);
-    activeCycleByKey.set(cycleKey(symbol, side), id);
+    activeCycleByKey.set(key, id);
     return cycle;
-  }
-
-  function getOrStartCycle(symbol: string, side: TradeSide, row: RawTransactionRow) {
-    const key = cycleKey(symbol, side);
-    const existing = activeCycleByKey.get(key);
-
-    if (existing) {
-      return cyclesById.get(existing)!;
-    }
-
-    return startCycle(symbol, side, row.tradeDate, row.timeValue, row.transactionId, row.price);
   }
 
   function hasFutureOppositeTransaction(rowIndex: number, row: RawTransactionRow) {
@@ -719,7 +727,7 @@ function buildPositionTrades(
       side,
       entryDate: row.tradeDate,
       openTime: row.timeValue,
-      firstTransactionId: row.transactionId,
+      importRowKey: id,
       totalEntryShares: matchedSize,
       totalEntryValue: row.price * matchedSize,
       totalEntryCommission: 0,
@@ -957,6 +965,10 @@ function buildPositionTrades(
         cycle.stopPrice = positionShares ? weightedStop / positionShares : 0;
         cycle.takeProfitPrice = positionShares ? weightedTakeProfit / positionShares : 0;
         cycle.usedMargin = usedMargin;
+        if (positionShares && cycle.id.startsWith("cf-baseline:")) {
+          const entryValue = positions.reduce((sum, position) => sum + position.entryPrice * position.shares, 0);
+          cycle.displayEntryPrice = entryValue / positionShares;
+        }
       }
     }
   }
@@ -1004,9 +1016,9 @@ function buildPositionTrades(
     }
 
     const hasEntryExecution = cycle.executions.some((execution) => execution.type === "ENTRY");
-    if (!hasEntryExecution) {
-      tags.push("Needs review");
-    }
+    const hasCarryover = cycle.id.startsWith("cf-baseline:");
+    if (hasCarryover || !hasEntryExecution) tags.push("Needs review");
+    if (hasCarryover) tags.push("Incomplete fill history");
     if (exitExecutions.some((execution) => execution.shares === 0)) {
       tags.push("Quantity unavailable");
     }
@@ -1017,7 +1029,7 @@ function buildPositionTrades(
     return {
       userId,
       importSource: "cf-statement-pdf",
-      importRowKey: cycle.id,
+      importRowKey: cycle.importRowKey,
       symbol: cycle.symbol,
       side: cycle.side,
       status: cfStatus(cycle.realizedPnl, isOpen),
@@ -1035,7 +1047,7 @@ function buildPositionTrades(
       risk: 0,
       pnl: cycle.realizedPnl,
       rMultiple: 0,
-      returnPercent: !hasEntryExecution
+      returnPercent: hasCarryover || !hasEntryExecution
         ? 0
         : classifyTradeAsset(cycle.symbol) === "equity"
         ? cycle.totalEntryValue ? (cycle.realizedPnl / cycle.totalEntryValue) * 100 : 0

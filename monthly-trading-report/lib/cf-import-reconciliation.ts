@@ -1,4 +1,4 @@
-import type { TradeLogEntry, TradeLogInput } from "./types";
+import type { TradeLogEntry, TradeLogInput, TradeReviewSections } from "./types";
 
 export type CfStatementReplacementTrade = TradeLogInput & { id?: string };
 
@@ -8,6 +8,7 @@ const CF_SYSTEM_TAGS = new Set([
   "Closed Transaction",
   "Partial exits",
   "Needs review",
+  "Incomplete fill history",
   "Quantity unavailable",
   "Combined trade",
   "Auto recalculated"
@@ -55,6 +56,16 @@ function findManualOpenAdoptionCandidate(rebuiltTrade: TradeLogInput, existingTr
   return exactTimeCandidates.length === 1 ? exactTimeCandidates[0] : null;
 }
 
+function combineReviewText(primary = "", carryover = "") {
+  return [...new Set([primary, carryover].filter(value => value.trim()))].join("\n\n");
+}
+
+function combineReviewSections(primary?: TradeReviewSections, carryover?: TradeReviewSections) {
+  if (!primary || !carryover) return primary || carryover;
+  const keys = Object.keys(primary) as (keyof TradeReviewSections)[];
+  return Object.fromEntries(keys.map(key => [key, combineReviewText(primary[key], carryover[key])])) as TradeReviewSections;
+}
+
 export function applyManualFieldsToCfStatementTrade(
   rebuiltTrade: TradeLogInput,
   existingTrades: TradeLogEntry[]
@@ -69,23 +80,38 @@ export function applyManualFieldsToCfStatementTrade(
     return rebuiltTrade;
   }
 
-  const manualTags = existing.customTags.filter((tag) => !CF_SYSTEM_TAGS.has(tag));
+  // Earlier imports could store the carryover as a separate open row.
+  // Fold its review fields into the surviving row when both refer to this cycle.
+  const carryover = rebuiltTrade.importRowKey.startsWith("cf-cycle:") && rebuiltTrade.customTags.includes("Incomplete fill history")
+    ? existingTrades.find(trade =>
+      trade.id !== existing.id &&
+      trade.importSource === "cf-statement-pdf" &&
+      trade.importRowKey === `cf-baseline:${rebuiltTrade.symbol}:${rebuiltTrade.side}:${rebuiltTrade.entryDate}` &&
+      tradeManualKey(trade) === tradeManualKey(rebuiltTrade))
+    : undefined;
+  const combined = (first: string[], second: string[] = []) => [...new Set([...first, ...second])];
+  const manualTags = combined(existing.customTags, carryover?.customTags).filter(tag => !CF_SYSTEM_TAGS.has(tag));
+  const setups = combined(existing.setupTags, carryover?.setupTags);
+  const mistakes = combined(existing.mistakeTags, carryover?.mistakeTags);
+  const checklist = combined(existing.checklistItems, carryover?.checklistItems);
+  const screenshots = combined(existing.screenshots, carryover?.screenshots);
+  const chartLinks = combined(existing.chartLinks, carryover?.chartLinks);
 
   return {
     ...rebuiltTrade,
     id: manualOpenAdoption?.id,
-    risk: existing.risk || rebuiltTrade.risk,
-    setupTags: existing.setupTags.length ? existing.setupTags : rebuiltTrade.setupTags,
-    mistakeTags: existing.mistakeTags.length ? existing.mistakeTags : rebuiltTrade.mistakeTags,
-    customTags: Array.from(new Set([...rebuiltTrade.customTags, ...manualTags])),
-    manualGrade: existing.manualGrade || rebuiltTrade.manualGrade,
-    emotion: existing.emotion || rebuiltTrade.emotion,
-    tradeQuality: existing.tradeQuality || rebuiltTrade.tradeQuality,
-    checklistItems: existing.checklistItems.length ? existing.checklistItems : rebuiltTrade.checklistItems,
-    notes: existing.notes || rebuiltTrade.notes,
-    reviewSections: existing.reviewSections || rebuiltTrade.reviewSections,
-    screenshots: existing.screenshots.length ? existing.screenshots : rebuiltTrade.screenshots,
-    chartLinks: existing.chartLinks.length ? existing.chartLinks : rebuiltTrade.chartLinks,
+    risk: existing.risk || carryover?.risk || rebuiltTrade.risk,
+    setupTags: setups.length ? setups : rebuiltTrade.setupTags,
+    mistakeTags: mistakes.length ? mistakes : rebuiltTrade.mistakeTags,
+    customTags: combined(rebuiltTrade.customTags, manualTags),
+    manualGrade: existing.manualGrade || carryover?.manualGrade || rebuiltTrade.manualGrade,
+    emotion: existing.emotion || carryover?.emotion || rebuiltTrade.emotion,
+    tradeQuality: existing.tradeQuality || carryover?.tradeQuality || rebuiltTrade.tradeQuality,
+    checklistItems: checklist.length ? checklist : rebuiltTrade.checklistItems,
+    notes: combineReviewText(existing.notes, carryover?.notes) || rebuiltTrade.notes,
+    reviewSections: combineReviewSections(existing.reviewSections, carryover?.reviewSections) || rebuiltTrade.reviewSections,
+    screenshots: screenshots.length ? screenshots : rebuiltTrade.screenshots,
+    chartLinks: chartLinks.length ? chartLinks : rebuiltTrade.chartLinks,
     hidden: exact ? existing.hidden : rebuiltTrade.hidden
   };
 }

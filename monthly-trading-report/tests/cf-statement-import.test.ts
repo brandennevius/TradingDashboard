@@ -450,3 +450,67 @@ test("zero-size settlements retain losses, breakeven and fees without consuming 
   assert.equal(settlements.reduce((sum, trade) => sum + trade.pnl, 0), -12);
   assert.equal(settlements.reduce((sum, trade) => sum + trade.commission, 0), 0.75);
 });
+
+test("open CF positions group carryover with recorded fills and retain reviews on reimport", () => {
+  const { executions: [sample], ...reviewed } = importedTrade();
+  for (const [symbol, positionShares, fillSizes] of [
+    ["BAC", 55, [38, 2, 2, 3, 5]],
+    ["BBIO", 25, [3]]
+  ] as const) {
+    const fills: TradeExecution[] = fillSizes.map((shares, index) => ({
+      ...sample, id: `fill-${index}`, sourceKey: `cf-transaction:fill-${index}`,
+      source: symbol, shares, price: 100 + index, commission: 0.1, time: `10:00:0${index}`
+    }));
+    const [first] = fills;
+    const snapshot: ParsedOpenPositionRow = {
+      entryDate: first.date, timeValue: first.time, side: "LONG", shares: positionShares,
+      symbol, entryPrice: 101, currentPrice: 105, stopPrice: 95, takeProfitPrice: 115,
+      usedMargin: 250, floatingPnl: 0, commission: 0
+    };
+    const [trade, ...extraTrades] = buildCfTradesFromExecutionHistory(fills, [snapshot], [], "branden", "CF_Statement");
+    assert.equal(extraTrades.length, 0);
+    assert.equal(trade.status, "OPEN");
+    assert.equal(trade.shares, positionShares);
+    assert.equal(trade.avgEntry, snapshot.entryPrice);
+    assert.equal(trade.stopPrice, snapshot.stopPrice);
+    assert.equal(trade.usedMargin, snapshot.usedMargin);
+    assert.equal(trade.importRowKey, `cf-cycle:${symbol}:LONG:${first.date}:fill-0`);
+    assert.deepEqual(trade.executions?.map(fill => fill.sourceKey), fills.map(fill => fill.sourceKey));
+    assert.equal(trade.commission, fills.reduce((total, fill) => total + fill.commission, 0));
+    assert(trade.customTags.includes("Incomplete fill history"));
+
+    const oldCycle: TradeLogEntry = { ...reviewed, ...trade, executions: trade.executions || [],
+      id: `${symbol}-recorded`, risk: 80, notes: "Recorded shares review", screenshots: ["recorded.png"] };
+    const oldCarryover: TradeLogEntry = { ...oldCycle, id: `${symbol}-carryover`,
+      importRowKey: `cf-baseline:${symbol}:LONG:${first.date}`,
+      shares: positionShares - fillSizes.reduce<number>((sum, size) => sum + size, 0),
+      executions: [], notes: "Carryover shares review", screenshots: ["carryover.png"] };
+    const reconciled = applyManualFieldsToCfStatementTrade(trade, [oldCarryover, oldCycle]);
+    assert.equal(reconciled.risk, 80);
+    assert.equal(reconciled.notes, "Recorded shares review\n\nCarryover shares review");
+    assert.deepEqual(reconciled.screenshots, ["recorded.png", "carryover.png"]);
+    assert.equal(reconciled.importRowKey, oldCycle.importRowKey);
+
+    const replay = (trade.executions || []).map(fill => ({ ...fill, source: symbol }));
+    assert.deepEqual(buildCfTradesFromExecutionHistory([...replay, ...replay], [snapshot], [], "branden", "CF_Statement"), [trade]);
+  }
+});
+
+test("a CF position closed to zero stays separate from a later position in the same ticker", () => {
+  const parsed = parseCfStatementText([
+    "01 Dec 2026 00:00 - 14 Dec 2026 17:00",
+    "14/12/2026 10:04 Buy 3.00 XYZ 102.00 104.00 300.00 306.00 95.00 115.00 6.00 0.10",
+    "1:1 14/12/2026 10:00:00.000 Buy 2.00 XYZ 100.00 1001 — 0.10",
+    "1:2 14/12/2026 10:02:00.000 Sell 7.00 XYZ 101.00 1002 7.00 0.10",
+    "1:3 14/12/2026 10:04:00.000 Buy 3.00 XYZ 102.00 1003 — 0.10"
+  ].join("\n"), "branden", "CF_Statement");
+  assert.equal(parsed.trades.length, 2);
+  const closed = parsed.trades.find(trade => trade.status === "WIN");
+  const open = parsed.trades.find(trade => trade.status === "OPEN");
+  assert.equal(closed?.shares, 7);
+  assert.equal(closed?.pnl, 7);
+  assert.equal(closed?.returnPercent, 0);
+  assert.equal(open?.shares, 3);
+  assert.equal(open?.executions?.length, 1);
+  assert.equal(open?.customTags.includes("Incomplete fill history"), false);
+});
