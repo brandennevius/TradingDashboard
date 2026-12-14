@@ -63,7 +63,7 @@ export function validate(ticket:string):Plan{
   return plan;
 }
 
-export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:string){
+export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:string,generation?:string){
   const plan=undoKey?null:validate(ticket);
   const key=undoKey||plan!.key;
   const chosen=plan?.trades.filter(t=>selection.includes(t.symbol))||[];
@@ -79,6 +79,7 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
     const portfolio=(await client.query("SELECT portfolio FROM snaptrade_branden_links WHERE fingerprint=$1 FOR UPDATE",[key])).rows[0]?.portfolio;
     if(!portfolio || (plan && plan.portfolio!==portfolio))throw Error("Link");
     await client.query("LOCK TABLE trade_logs IN SHARE ROW EXCLUSIVE MODE");
+    if(generation && !(await client.query("SELECT 1 FROM snaptrade_schedule WHERE fingerprint=$1 AND generation=$2 AND enabled FOR UPDATE",[key,generation])).rows.length)throw Error("Disabled");
     if(!plan){
       const batch=(await client.query("SELECT batch,inserted FROM snaptrade_journal_batches WHERE fingerprint=$1 AND portfolio=$2 AND NOT undone ORDER BY created DESC LIMIT 1 FOR UPDATE",[key,portfolio])).rows[0];
       if(!batch)throw Error("No batch");
@@ -91,6 +92,12 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
       if(hash((await client.query(journalQuery,[portfolio])).rows)!==plan.version || Date.now()>=plan.expires)throw Error("Stale");
       await client.query(`INSERT INTO snaptrade_journal_batches(batch,fingerprint,portfolio,before_rows)
         SELECT $1,$2,$3,coalesce(jsonb_agg(to_jsonb(t)),'[]'::jsonb) FROM trade_logs t WHERE user_id='branden' AND portfolio_tag=$3`,[plan.batch,key,portfolio]);
+      // Original import identities survive manual edits to the visible journal fields.
+      const previous=await client.query(`SELECT x->>'symbol' AS symbol,x->>'entry_date' AS day, e->>'id' AS fill
+        FROM snaptrade_journal_batches b CROSS JOIN LATERAL jsonb_array_elements(b.inserted) x
+        CROSS JOIN LATERAL jsonb_array_elements(x->'executions') e
+        WHERE b.fingerprint=$1 AND NOT b.undone`,[key]);
+      if(chosen.some(t=>previous.rows.some(r=>(r.symbol===t.symbol && r.day===t.start)||t.executions.some(e=>e.id===r.fill))))throw Error("Previously imported");
       const ids:string[]=[];
       for(const t of chosen){
         const id=randomUUID(); ids.push(id);

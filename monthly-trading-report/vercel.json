@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/market-context",
       "schedule": "30 22 * * 1-5"
+    },
+    {
+      "path": "/api/cron/snaptrade",
+      "schedule": "15 11 * * *"
     }
   ]
 }

@@ -12,9 +12,12 @@ export async function POST(req: NextRequest) {
     const config = configuration(origin);
     const db = getPool();
     if (config && db) {
-      const key = new URLSearchParams(await req.text()).get("preview") || "";
+      const form=new URLSearchParams(await req.text());
+      const key = form.get("preview") || "";
+      const daily=form.get("mode")==="daily";
+      if(daily && (!key || !process.env.CRON_SECRET))throw Error("Unavailable");
       if (key && !/^[a-f0-9]{64}$/.test(key)) return new NextResponse(null,{status:400});
-      const {url, browser} = await startCheck(db, config, key);
+      const {url, browser} = await startCheck(db, config, daily?key+".daily":key);
       const response = NextResponse.redirect(url, 303);
       response.headers.set("Cache-Control", "no-store");
       response.cookies.set(attemptCookie, browser, {httpOnly: true, secure: true, sameSite: "lax", path: cookiePath, maxAge: 600});

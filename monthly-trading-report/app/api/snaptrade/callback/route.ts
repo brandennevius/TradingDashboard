@@ -1,3 +1,4 @@
+import {enable,event,schema} from "@/lib/snaptrade-daily";
 import {preview,renderPreview} from "@/lib/snaptrade-preview";
 import {remember} from "@/lib/snaptrade-links";
 import { NextRequest, NextResponse } from "next/server";
@@ -18,7 +19,12 @@ export async function GET(req: NextRequest) {
       const config = configuration(origin);
       const db = getPool();
       status = config && db ? await finishCheck(db, config, searchParams,
-        browser, fetch, async (rows,token) => {
+        browser, fetch, async (rows,token,refresh,expires) => {
+          if(key && browser.split(".")[2]==="daily"){
+            try{await enable(db,key,rows,{access:token,refresh,expires});failure="enabled"}
+            catch{failure="enable-failed"}
+            return;
+          }
           if(!key) return remember(db,rows,process.env.APP_SECRET!);
           try {
             const report=await preview(db,key,rows,token);
@@ -36,6 +42,10 @@ export async function GET(req: NextRequest) {
     return result;
   }
   if(failure) status=failure;
+  if(key && user?.id==="branden" && !user.readOnly && !["enabled","cancelled","invalid"].includes(status)){
+    const db=getPool();
+    if(db) await schema(db).then(()=>event(db,key,"Error","Authorization or preview failed: "+status)).catch(()=>{});
+  }
   const response = NextResponse.redirect(new URL(settings + "?snaptrade=" + status, origin), 303);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");

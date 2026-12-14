@@ -132,7 +132,7 @@ function money(value: number) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
-type AccountLink = {key:string; label:string; portfolio:string|null; checked:string};
+type AccountLink = {overrides?:{symbol:string;field:string;broker:string;current_value:string}[];enabled?:boolean|null;success?:string;history?:{created:string;kind:string;detail:string}[];key:string; label:string; portfolio:string|null; checked:string};
 function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
   const [rows,setRows]=useState<AccountLink[]>([]);
   const [account,pick]=useState("");
@@ -169,6 +169,10 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     window.history.replaceState(window.history.state, "", url);
   }, []);
   const messages: Record<string, string> = {
+    enabled:"Daily sync enabled. New trades qualify starting the next UTC day.",
+    "enable-failed":"Could not save read access. Check the selected account and retry.",
+    disconnected:"Daily sync disabled and its authorization revoked.",
+    "disconnect-error":"Disconnect failed. Check sync status and retry.",
     "sync-failed":"Sync could not be confirmed. Check your journal and run a fresh preview before retrying.",
     "undo-failed":"No unchanged batch could be undone. Check whether a trade was edited or removed.",
     undone:"Removed the last unchanged SnapTrade import. Existing trades were preserved.",
@@ -185,13 +189,31 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     <article className="branden-settings-card">
       <span className="eyebrow">Brokerage</span>
       <h4>SnapTrade</h4>
-      <p>Choose an existing portfolio after authorizing read access. Linking saves the match only. No trades or tokens are imported.</p>
+      <p>Link an account to an existing portfolio. Daily sync is optional. SnapTrade cannot overwrite existing journal entries.</p>
       <form className="branden-settings-actions" action="/api/snaptrade/start" method="post">
         <button className="trade-primary-button" type="submit">Refresh accounts with SnapTrade</button>
       </form>
       {rows.filter(r=>r.portfolio).map(r=><div key={r.key}>
         <p><strong>{r.portfolio}</strong> · {r.label}</p>
-        <form method="post" action="/api/snaptrade/start" className="branden-settings-actions">
+        <p>Daily sync · {r.enabled?"On":r.enabled===false?"Paused · retry disconnect":"Off"} · Last successful sync: {r.success?new Date(r.success).toLocaleString():"None yet"}</p>
+        {r.enabled==null ? <form method="post" action="/api/snaptrade/start" onSubmit={e=>{if(!window.confirm("Allow encrypted storage of read-only authorization and daily imports for "+r.portfolio+"? Existing trades will not be changed."))e.preventDefault()}}>
+          <input type="hidden" name="preview" value={r.key}/><input type="hidden" name="mode" value="daily"/>
+          <button type="submit" className="trade-primary-button">Enable daily sync</button>
+        </form> : <form method="post" action="/api/snaptrade/daily">
+          <input type="hidden" name="key" value={r.key}/>
+          <button type="submit" className="trade-muted-button" name="action" value="disable">Disconnect daily sync</button>
+        </form>}
+        <p>Scheduled daily at 11:15 UTC. Imports eligible new USD stock and ETF long trades from the day after activation through yesterday (30-day window, up to 250 fills). Existing positions and uncertain fills need review.</p>
+        <details><summary>Protected journal values</summary>
+          <p>Sync only adds new trades. Existing prices, stops, setups, notes and attachments remain yours. Differences below compare the first import with your current values.</p>
+          {r.overrides?.map((v,i)=><p key={i}>{v.symbol} · {v.field} · imported {v.broker} → journal {v.current_value}</p>)}
+          {!r.overrides?.length && <p>No changes to imported prices, quantity or commission detected.</p>}
+        </details>
+        <details><summary>Sync history ({r.history?.length||0})</summary>
+        {r.history?.map((h,i)=><p key={i}><strong>{h.kind}</strong> · {new Date(h.created).toLocaleString()}<br/>{h.detail}</p>)}
+        {!r.history?.length && <p>No sync events yet.</p>}</details>
+        <form method="post" action={r.enabled?"/api/snaptrade/daily":"/api/snaptrade/start"} className="branden-settings-actions">
+          <input type="hidden" name="key" value={r.key}/>
           <input type="hidden" name="preview" value={r.key} />
           <button type="submit" className="trade-primary-button">Preview Sync</button>
           <span>Last 30 days · review before importing</span>
@@ -202,7 +224,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
           <button type="submit" className="trade-muted-button">Undo last SnapTrade import</button>
         </form>
         <p>Last verified {new Date(r.checked).toLocaleString()}</p>
-        <button type="button" className="trade-muted-button" disabled={busy} onClick={()=>update(r,r.portfolio!)}>Unlink</button>
+        <button type="button" className="trade-muted-button" disabled={busy || r.enabled!=null} onClick={()=>update(r,r.portfolio!)}>Unlink</button>{r.enabled!=null && <small> Disconnect daily sync before unlinking.</small>}
       </div>)}
       {rows.some(r=>!r.portfolio) && <>
         <p>Match the last four characters to your brokerage statement. Choose within 15 minutes.</p>
