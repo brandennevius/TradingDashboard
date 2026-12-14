@@ -58,8 +58,8 @@ export async function finishCheck(db: Pool, config: Config, params: URLSearchPar
     headers: {Authorization: "Bearer " + access_token}, redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(10000)
   });
-  if (!accounts.ok) return "accounts";
-  const data = await accounts.json();
+  if (!accounts.ok) return "http-" + accounts.status;
+  const data = (await accounts.json().catch(() => null))?.results;
   if (!Array.isArray(data)) return "accounts";
   return data.length ? "verified" : "empty";
 }

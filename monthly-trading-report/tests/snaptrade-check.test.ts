@@ -44,7 +44,7 @@ test("read-only PKCE, browser binding, expiry, denial and single use", async () 
       return {url, params, browser};
     };
     for (const [mode, expected] of Object.entries({
-      normal:"verified", empty:"empty", denied:"cancelled", expired:"invalid", failure:"exchange", unavailable:"accounts"
+      normal:"verified", empty:"empty", denied:"cancelled", expired:"invalid", failure:"exchange", unavailable:"http-503", malformed:"accounts", missing:"accounts"
     })) {
       const {url, params, browser} = await begin();
       let calls = 0;
@@ -59,7 +59,7 @@ test("read-only PKCE, browser binding, expiry, denial and single use", async () 
         }
         assert.equal(endpoint,"https://api.snaptrade.com/accounts/all");
         assert.equal(new Headers(opts?.headers).get("Authorization"),"Bearer test-token");
-        return Response.json(mode==="empty"?[]:[{id:"demo"}],{status:mode==="unavailable"?503:200});
+        return Response.json(mode==="malformed" ? [] : mode==="missing" ? {} : {results:mode==="empty"?[]:[{id:"demo"}]},{status:mode==="unavailable"?503:200});
       };
       if (mode==="denied") params.set("error","access_denied");
       if (mode==="expired") await db.query("UPDATE snaptrade_check_attempts SET expires=now()-interval '1 minute'");

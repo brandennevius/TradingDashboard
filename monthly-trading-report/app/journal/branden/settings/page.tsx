@@ -148,7 +148,7 @@ function SnapTradeCheck() {
     invalid: "This request expired or was already used. Start a new check.",
     cancelled: "Authorization was cancelled or declined.",
     exchange: "Token exchange failed. Check the OAuth credentials and redirect URL.",
-    accounts: "Authorization succeeded, but the account list could not be read.",
+    accounts: "SnapTrade returned an unexpected account list format.",
     unavailable: "Connection test unavailable. Check the server configuration and try again."
   };
   return (
@@ -159,6 +159,7 @@ function SnapTradeCheck() {
       <form className="branden-settings-actions" action="/api/snaptrade/start" method="post">
         <button className="trade-primary-button" type="submit">Test read-only connection</button>
       </form>
+      {/^http-[45][0-9]{2}$/.test(result) && <p role="status">SnapTrade account lookup failed (HTTP {result.slice(5)}). Try again or report this status.</p>}
       {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}
     </article>
   );
