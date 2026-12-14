@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildMergedTrade, mergeTradeRecords, reconcileTradeMerges, undoTradeMerge } from "../lib/trade-merge";
 import { parseCfStatementText, buildCfTradesFromExecutionHistory } from "../lib/cf-statement";
 import { applyManualFieldsToCfStatementTrade } from "../lib/cf-import-reconciliation";
+import { mergeCfExecutionHistory } from "../lib/cf-import-idempotency";
 import type { TradeLogEntry } from "../lib/types";
 
 function copper(): TradeLogEntry[] {
@@ -77,4 +78,56 @@ test("a rebuilt cycle overlapping two manual groups is rejected instead of doubl
   state = mergeTradeRecords(state, rows.slice(2).map(t => t.id), "branden", "merge-two");
   const combinedRaw = { ...rows[0], executions: rows.flatMap(t => t.executions) };
   assert.throws(() => reconcileTradeMerges([...state.filter(t => t.groupRole === "parent"), combinedRaw]), /multiple merged/);
+});
+
+test("a broad CF reimport preserves pre-period manual merge fills and saves rebuilt open positions", () => {
+  const owner = "branden";
+  const portfolio = "CF_Statement";
+  const current = parseCfStatementText([
+    "01 Dec 2026 00:00 - 14 Dec 2026 17:00",
+    "14/12/2026 10:01 Buy 55.00 XYZ 46.00 47.00 500.00 2585.00 44.00 50.00 55.00 0.10",
+    "1:2 02/12/2026 10:00:00.000 Sell 0.20 GBP/USD 1.30 1002 -20.00 0.10",
+    "1:3 04/12/2026 10:00:00.000 Buy 0.15 GBP/USD 1.30 1003 — 0.10",
+    "1:4 10/12/2026 10:00:00.000 Sell 0.15 GBP/USD 1.29 1004 -10.00 0.10",
+    "1:5 14/12/2026 10:01:00.000 Buy 50.00 XYZ 46.00 1005 — 0.10"
+  ].join("\n"), owner, portfolio);
+  const earlier = parseCfStatementText([
+    "1:1 19/11/2026 10:00:00.000 Buy 0.20 GBP/USD 1.31 1001 — 0.10",
+    "1:2 02/12/2026 10:00:00.000 Sell 0.20 GBP/USD 1.30 1002 -20.00 0.10"
+  ].join("\n"), owner, portfolio);
+  const toHistory = (trades: typeof current.trades) => trades.flatMap(t => (t.executions || []).map(e => ({ ...e, source: t.symbol })));
+  const toStored = (t: typeof current.trades[number], id: string): TradeLogEntry => ({
+    ...t, id, executions: t.executions || [], hidden: false, groupId: "", groupRole: "none",
+    createdAt: "2026-12-14T12:00:00Z", updatedAt: "2026-12-14T12:00:00Z"
+  });
+  const parent = buildMergedTrade([toStored(earlier.trades[0], "old-child")], "reviewed-merge");
+  parent.notes = "Keep my review";
+  const oldHistory = toHistory(earlier.trades);
+  const newHistory = toHistory(current.trades);
+  const options = {
+    statementStartDate: current.equityStatementStartDate,
+    statementEndDate: current.equityStatementDate,
+    currentStatementSymbols: current.transactions.map(t => t.symbol)
+  };
+  function rebuild(history: ReturnType<typeof toHistory>) {
+    return buildCfTradesFromExecutionHistory(history, current.openPositions, current.workingOrders, owner, portfolio)
+      .map((trade, i) => toStored(trade, `rebuilt-${i}`));
+  }
+
+  const originalReplay = mergeCfExecutionHistory(oldHistory, newHistory, options);
+  assert.throws(() => reconcileTradeMerges([...rebuild(originalReplay), parent]), /omits executions from merged GBP/);
+  const updatedReplay = mergeCfExecutionHistory(oldHistory, newHistory, {
+    ...options,
+    mergedTradeExecutions: toHistory([parent])
+  });
+  assert.equal(updatedReplay.filter(fill => fill.sourceKey === "cf-transaction:1:2").length, 1);
+  const saved = reconcileTradeMerges([...rebuild(updatedReplay), parent]);
+  const visible = saved.filter(t => !t.hidden);
+  const positions = visible.filter(t => t.symbol === "XYZ");
+  assert.deepEqual(positions.map(t => [t.status, t.shares, t.executions.length]), [["OPEN", 55, 1]]);
+  const reviewed = visible.find(t => t.id === parent.id);
+  assert.equal(reviewed?.notes, parent.notes);
+  assert.equal(reviewed?.pnl, -20);
+  assert.deepEqual(reviewed?.executions.map(e => e.sourceKey), parent.executions.map(e => e.sourceKey));
+  assert.equal(visible.filter(t => t.symbol === "GBP/USD").length, 2);
 });

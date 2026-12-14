@@ -7,6 +7,7 @@ import { getSessionUser } from "@/lib/auth";
 import { buildCfTradesFromExecutionHistory, parseCfStatementText } from "@/lib/cf-statement";
 import { cfImportTradesEquivalent, mergeCfExecutionHistory, replaceActiveWorkingOrders } from "@/lib/cf-import-idempotency";
 import { applyManualFieldsToCfStatementTrade } from "@/lib/cf-import-reconciliation";
+import { MERGED_TRADE_SOURCE } from "@/lib/trade-merge";
 import {
   listCfStatementTrades,
   listTrades,
@@ -109,7 +110,10 @@ export async function POST(request: Request) {
         ...parsedStatement.transactions.map((transaction) => transaction.symbol),
         ...parsedStatement.openPositions.map((position) => position.symbol)
       ],
-      currentOpenSymbols: parsedStatement.openPositions.map((position) => position.symbol)
+      currentOpenSymbols: parsedStatement.openPositions.map((position) => position.symbol),
+      mergedTradeExecutions: existingPortfolioTrades
+        .filter((trade) => trade.importSource === MERGED_TRADE_SOURCE)
+        .flatMap(executionHistoryFromTrade)
     });
     const rebuiltTrades = buildCfTradesFromExecutionHistory(
       executionHistory,
