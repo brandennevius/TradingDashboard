@@ -132,6 +132,38 @@ function money(value: number) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
+function SnapTradeCheck() {
+  const [result, setResult] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const outcome = url.searchParams.get("snaptrade");
+    if (!outcome) return;
+    setResult(outcome);
+    url.searchParams.delete("snaptrade");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  const messages: Record<string, string> = {
+    verified: "SnapTrade returned linked accounts. Connection test passed.",
+    empty: "Authorization succeeded. Link a sandbox account in SnapTrade Personal and try again.",
+    invalid: "This request expired or was already used. Start a new check.",
+    cancelled: "Authorization was cancelled or declined.",
+    exchange: "Token exchange failed. Check the OAuth credentials and redirect URL.",
+    accounts: "Authorization succeeded, but the account list could not be read.",
+    unavailable: "Connection test unavailable. Check the server configuration and try again."
+  };
+  return (
+    <article className="branden-settings-card">
+      <span className="eyebrow">Brokerage</span>
+      <h4>SnapTrade</h4>
+      <p>Check access to your linked accounts once. The journal won’t save tokens or import trades.</p>
+      <form className="branden-settings-actions" action="/api/snaptrade/start" method="post">
+        <button className="trade-primary-button" type="submit">Test read-only connection</button>
+      </form>
+      {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}
+    </article>
+  );
+}
+
 export default function BrandenSettingsPage() {
   const {
     canGenerateSnapshot,
@@ -399,6 +431,7 @@ export default function BrandenSettingsPage() {
           <section className="column-settings-panel">
             {!canEdit && user ? <p className="muted">Read-only access. Settings cannot be changed.</p> : null}
             <div className="branden-settings-grid">
+              {canEdit && <SnapTradeCheck />}
               <article className="branden-settings-card">
                 <span className="eyebrow">Reports</span>
                 <h4>Snapshot reports</h4>
