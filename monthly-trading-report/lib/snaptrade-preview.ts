@@ -1,10 +1,11 @@
+import {issue,proposals,journalQuery} from "./snaptrade-apply";
 import {randomBytes} from "node:crypto";
 import type {Pool} from "pg";
 import {choices} from "./snaptrade-links";
 import type {TradeExecution} from "./types";
 
-type Journal = {symbol:string;side:string;avg_entry:string;exit_price:string;entry_date:string;exit_date:string;executions:TradeExecution[];hidden:boolean;group_role:string};
-type Activity = {type?:string; date?:string; price?:string; units?:string; fee?:string; transaction_id?:string; instrument?:{symbol?:string;kind?:string;currency?:string}};
+export type Journal = {status?:string;symbol:string;side:string;avg_entry:string;exit_price:string;entry_date:string;exit_date:string;executions:TradeExecution[];hidden:boolean;group_role:string};
+export type Activity = {type?:string; date?:string; price?:string; units?:string; fee?:string; transaction_id?:string; instrument?:{symbol?:string;kind?:string;currency?:string}};
 const positive=(x:unknown)=>Number.isFinite(Number(x)) && Number(x)>0;
 const near=(a:number,b:number)=>Math.abs(a-b)<1e-7;
 
@@ -42,7 +43,7 @@ export function compare(rows:Activity[],journal:Journal[]){
     if(t.hidden||t.group_role!=="none") details.push("hidden or grouped trade");
     if(t.executions.filter(f=>f.type===e.type).length===1 && positive(journalPrice) && !near(journalPrice,price))
       details.push((e.type==="ENTRY"?"journal entry ":"journal exit ")+journalPrice+" retained");
-    if(r.fee!=null && !near(Math.abs(Number(r.fee)),Math.abs(Number(e.commission)))) details.push("journal fee "+e.commission);
+    if(r.fee!=null && Math.abs(Math.abs(Number(r.fee))-Math.abs(Number(e.commission)))>0.00005) details.push("journal fee "+e.commission);
     return out(details.length>1?"Review":"Likely match",details.join(" · "));
   });
 }
@@ -64,26 +65,35 @@ export async function preview(db:Pool, key:string, accounts:unknown[], token:str
   if(!res.ok) return {error:"transactions-"+res.status} as const;
   const {data,pagination}=await res.json();
   if(!Array.isArray(data)||data.some(r=>!r||typeof r!=="object")) throw Error("Invalid activities");
-  const journal=await db.query<Journal>(`SELECT symbol,side,avg_entry,exit_price,entry_date::text,exit_date::text,
-    executions,hidden,group_role FROM trade_logs WHERE user_id='branden' AND portfolio_tag=$1`,[portfolio]);
+  const journal=await db.query<Journal>(journalQuery,[portfolio]);
   if(await linked()!==portfolio) throw Error("Link changed");
-  return {portfolio,start,end,total:pagination?.total,items:compare(data,journal.rows)};
+  const items=compare(data,journal.rows);
+  const trades=Number(pagination?.total)===data.length ? proposals(data,items,journal.rows,key) : [];
+  return {portfolio,start,end,total:pagination?.total,items,trades,ticket:trades.length?issue(key,portfolio,journal.rows,trades):""};
 }
 
 const esc=(v:unknown)=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
-export function renderPreview(report:{portfolio:string;start:string;end:string;total?:number;items:ReturnType<typeof compare>}){
+export function renderPreview(report:{ticket?:string;trades?:ReturnType<typeof proposals>;portfolio:string;start:string;end:string;total?:number;items:ReturnType<typeof compare>}){
   const {portfolio,start,end,total,items}=report;
   const nonce=randomBytes(18).toString("base64");
   const counts=["Likely match","Review","Unmatched"].map(s=>items.filter(i=>i.status===s).length+" "+s.toLowerCase()).join(" &nbsp; / &nbsp; ");
   const table=items.map(i=>"<tr>"+[i.day,i.symbol,i.side,i.qty,i.price,i.currency,i.fee,i.status,i.detail].map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");
+  const actions=report.trades?.length && report.ticket ? `<form method="post" action="/api/snaptrade/apply">
+  <input type="hidden" name="ticket" value="${esc(report.ticket)}">
+  <h2>New trades in ${esc(portfolio)}</h2>
+  <p>Select complete trades to add. Existing journal entries stay unchanged. The preview expires in 10 minutes.</p>
+  ${report.trades.map(t=>`<p><label><input type="checkbox" name="symbol" value="${esc(t.symbol)}"> <b>${esc(t.symbol)}</b> · ${t.executions.length} fills · ${t.shares} shares at $${t.entry.toFixed(4)} · ${t.end?"Closed at $"+t.exit+" · net P&amp;L $"+t.pnl.toFixed(4):"Open"} · fees $${t.fees}</label></p>`).join("")}
+  <p><label><input type="checkbox" name="confirm" value="yes" required> I verified these are missing long trades with no earlier open quantity.</label></p>
+  <button type="submit">Apply Sync</button> &nbsp; <a href="/journal/branden/settings">Cancel</a></form>`:
+  "<p>No eligible new trades. Only complete previews of new USD stock or ETF long trades can be applied.</p>";
   const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sync preview</title><script nonce="${nonce}">history.replaceState(null,"","/api/snaptrade/callback")</script>
-<style nonce="${nonce}">body{background:#faf9f2;color:#293727;font:16px/1.5 system-ui;margin:4%}a,strong{color:#38692e}h1{margin-bottom:0}section{overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:10px;border-bottom:1px solid #ccd9c5}th{background:#eaf1df}td:last-child{min-width:220px}</style>
+<style nonce="${nonce}">form{border-top:1px solid #ccd9c5;margin-top:24px}button{cursor:pointer;background:#38692e;color:white;padding:12px 22px;border:0;border-radius:6px;font-weight:bold}body{background:#faf9f2;color:#293727;font:16px/1.5 system-ui;margin:4%}a,strong{color:#38692e}h1{margin-bottom:0}section{overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:10px;border-bottom:1px solid #ccd9c5}th{background:#eaf1df}td:last-child{min-width:220px}</style>
 <a href="/journal/branden/settings">← Back to Settings</a>
-<h1>${esc(portfolio)} · Sync preview</h1><strong>Read only. No journal values changed.</strong>
+<h1>${esc(portfolio)} · Sync preview</h1><strong>Preview only. No changes until you apply.</strong>
 <p>${start} through ${end} UTC · Showing ${items.length} of ${esc(total??"unknown")} broker transactions (first page, up to 250).</p>
 <p>${counts}</p>
 <p>Stock and ETF matches use symbol, UTC date, direction, quantity and price. Verify currency and fees separately. An unmatched fill may already belong to a journal trade.</p>
-<section>${items.length?'<table><thead><tr><th>UTC date</th><th>Symbol</th><th>Side</th><th>Units</th><th>Broker price</th><th>Currency</th><th>Fee</th><th>Result</th><th>Journal comparison</th></tr></thead><tbody>'+table+'</tbody></table>':'No buys or sells returned for this period. Check the broker statement and data availability.'}</section></html>`;
-  return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":`default-src 'none'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'`}});
+<section>${items.length?'<table><thead><tr><th>UTC date</th><th>Symbol</th><th>Side</th><th>Units</th><th>Broker price</th><th>Currency</th><th>Fee</th><th>Result</th><th>Journal comparison</th></tr></thead><tbody>'+table+'</tbody></table>':'No buys or sells returned for this period. Check the broker statement and data availability.'}</section>${actions}</html>`;
+  return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"same-origin","Content-Security-Policy":`default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'`}});
 }

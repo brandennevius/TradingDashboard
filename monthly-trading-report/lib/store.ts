@@ -1,3 +1,4 @@
+import {excludeSnapDuplicates} from "./snaptrade-flex";
 import { hasInlineImages, writeTradeWithInlineScreenshots } from "./inline-trade-screenshots";
 import { encodeNewScreenshot, prepareImage, readStoredImage, sharedScreenshotIds, imageHash, type ScreenshotTable, type ImageSource } from "./screenshot-storage";
 import { IBKR_SOURCE, IbkrImportError, mergeIbkrData, buildIbkrTrades, ibkrDate, ibkrSnapshotPositions, type IbkrFlexData } from "./ibkr-flex";
@@ -4482,13 +4483,14 @@ export async function importIbkrFlexStatement(userId: string, portfolioTag: stri
   const key = `ibkr_flex:${userId}:${portfolioTag}`;
   const now = new Date().toISOString();
   const prepare = (previous: IbkrFlexData | undefined, existing: TradeLogEntry[], settings: BrandenPortfolioSettings) => {
-    if ((settings.portfolioMeta?.[portfolioTag]?.equitySource && settings.portfolioMeta[portfolioTag].equitySource !== "IBKR Flex") || existing.some(t => t.userId === userId && t.portfolioTag === portfolioTag && t.importSource !== IBKR_SOURCE)) {
+    if ((settings.portfolioMeta?.[portfolioTag]?.equitySource && settings.portfolioMeta[portfolioTag].equitySource !== "IBKR Flex") || existing.some(t => t.userId === userId && t.portfolioTag === portfolioTag && t.importSource !== IBKR_SOURCE && t.importSource !== "snaptrade")) {
       throw new IbkrImportError("Choose a separate IBKR Personal portfolio. This portfolio already contains other trades.");
     }
     const state = mergeIbkrData(previous, incoming);
-    const trades = buildIbkrTrades(state, userId, portfolioTag, existing);
+    const allTrades = buildIbkrTrades(state, userId, portfolioTag, existing);
+    const trades = excludeSnapDuplicates(allTrades, existing);
     const equity = state.equities.find(r => ibkrDate(r.reportDate) === state.toDate)!;
-    const positions = ibkrSnapshotPositions(state, trades);
+    const positions = ibkrSnapshotPositions(state, allTrades);
     const floatingPnl = positions.reduce((sum,p) => sum + p.floatingPnl, 0);
     const meta = { currentEquity: Number(equity.total), statementEquity: Number(equity.total), floatingPnl,
       equitySource: "IBKR Flex", equityStatementDate: state.toDate, workingOrders: [] };

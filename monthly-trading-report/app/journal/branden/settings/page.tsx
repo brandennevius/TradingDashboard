@@ -169,6 +169,9 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     window.history.replaceState(window.history.state, "", url);
   }, []);
   const messages: Record<string, string> = {
+    "sync-failed":"Sync could not be confirmed. Check your journal and run a fresh preview before retrying.",
+    "undo-failed":"No unchanged batch could be undone. Check whether a trade was edited or removed.",
+    undone:"Removed the last unchanged SnapTrade import. Existing trades were preserved.",
     "preview-failed": "Could not compare this account. Refresh accounts and confirm the link. No trades changed.",
     verified: "SnapTrade returned linked accounts. Connection test passed.",
     empty: "Authorization succeeded. Link an account in SnapTrade Personal and try again.",
@@ -191,7 +194,12 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
         <form method="post" action="/api/snaptrade/start" className="branden-settings-actions">
           <input type="hidden" name="preview" value={r.key} />
           <button type="submit" className="trade-primary-button">Preview Sync</button>
-          <span>Last 30 days · read only · requires SnapTrade approval</span>
+          <span>Last 30 days · review before importing</span>
+        </form>
+        <form method="post" action="/api/snaptrade/apply" onSubmit={e=>{if(!window.confirm("Remove the latest unchanged SnapTrade batch from "+r.portfolio+"? This removes all trades added in that batch."))e.preventDefault()}}>
+          <input type="hidden" name="undo" value={r.key}/>
+          <input type="hidden" name="confirm" value="yes"/>
+          <button type="submit" className="trade-muted-button">Undo last SnapTrade import</button>
         </form>
         <p>Last verified {new Date(r.checked).toLocaleString()}</p>
         <button type="button" className="trade-muted-button" disabled={busy} onClick={()=>update(r,r.portfolio!)}>Unlink</button>
@@ -211,6 +219,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
         </div>
       </>}
       {message && <p role="status">{message}</p>}
+      {/^imported-\d+$/.test(result) && <p role="status">Added {result.slice(9)} new trades. Existing entries unchanged. Preview again to verify.</p>}
       {/^transactions-[45][0-9]{2}$/.test(result) && <p role="status">Transaction lookup failed (HTTP {result.slice(-3)}). No changes made.</p>}
       {/^http-[45][0-9]{2}$/.test(result) && <p role="status">SnapTrade account lookup failed (HTTP {result.slice(5)}). Try again or report this status.</p>}
       {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}
