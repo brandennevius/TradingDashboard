@@ -12,7 +12,9 @@ export async function POST(req: NextRequest) {
     const config = configuration(origin);
     const db = getPool();
     if (config && db) {
-      const {url, browser} = await startCheck(db, config);
+      const key = new URLSearchParams(await req.text()).get("preview") || "";
+      if (key && !/^[a-f0-9]{64}$/.test(key)) return new NextResponse(null,{status:400});
+      const {url, browser} = await startCheck(db, config, key);
       const response = NextResponse.redirect(url, 303);
       response.headers.set("Cache-Control", "no-store");
       response.cookies.set(attemptCookie, browser, {httpOnly: true, secure: true, sameSite: "lax", path: cookiePath, maxAge: 600});

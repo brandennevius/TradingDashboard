@@ -1,3 +1,4 @@
+import {preview,renderPreview} from "@/lib/snaptrade-preview";
 import {remember} from "@/lib/snaptrade-links";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
@@ -7,17 +8,34 @@ import { attemptCookie, cookiePath, configuration, settings, finishCheck } from 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   const {origin, searchParams} = req.nextUrl;
+  const browser=req.cookies.get(attemptCookie)?.value || "";
+  const key=browser.split(".")[1];
+  let page:Response | undefined;
+  let failure="";
   let status = "invalid";
   try {
     if (user?.id === "branden" && !user.readOnly) {
       const config = configuration(origin);
       const db = getPool();
       status = config && db ? await finishCheck(db, config, searchParams,
-        req.cookies.get(attemptCookie)?.value || "", fetch, rows => remember(db,rows,process.env.APP_SECRET!)) : "unavailable";
+        browser, fetch, async (rows,token) => {
+          if(!key) return remember(db,rows,process.env.APP_SECRET!);
+          try {
+            const report=await preview(db,key,rows,token);
+            if(report.error!==undefined) failure=report.error;
+            else page=renderPreview(report);
+          } catch { failure="preview-failed"; }
+        }) : "unavailable";
     }
   } catch {
     status = "unavailable";
   }
+  if(page){
+    const result=page as Response;
+    result.headers.append("Set-Cookie",attemptCookie+"=; Path="+cookiePath+"; Max-Age=0; Secure; HttpOnly; SameSite=Lax");
+    return result;
+  }
+  if(failure) status=failure;
   const response = NextResponse.redirect(new URL(settings + "?snaptrade=" + status, origin), 303);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");

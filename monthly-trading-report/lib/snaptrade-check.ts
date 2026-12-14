@@ -17,8 +17,8 @@ export function configuration(origin: string) {
 }
 type Config = NonNullable<ReturnType<typeof configuration>>;
 
-export async function startCheck(db: Pool, config: Config) {
-  const state = random(), verifier = random(), browser = random();
+export async function startCheck(db: Pool, config: Config, previewKey = "") {
+  const state = random(), verifier = random(), browser = random() + (previewKey ? "." + previewKey : "");
   // The browser holds only an opaque nonce. Each callback must also have an owner session.
   await db.query(`CREATE TABLE IF NOT EXISTS snaptrade_check_attempts (
     digest text PRIMARY KEY, verifier text NOT NULL, expires timestamptz NOT NULL
@@ -34,7 +34,7 @@ export async function startCheck(db: Pool, config: Config) {
   return {url, browser};
 }
 
-export async function finishCheck(db: Pool, config: Config, params: URLSearchParams, browser: string, request = fetch, onAccounts?: (rows:unknown[])=>Promise<void>) {
+export async function finishCheck(db: Pool, config: Config, params: URLSearchParams, browser: string, request = fetch, onAccounts?: (rows:unknown[], token:string)=>Promise<void>) {
   const state = params.get("state");
   if (!browser || !state || params.getAll("state").length !== 1) return "invalid";
   const result = await db.query(
@@ -61,6 +61,6 @@ export async function finishCheck(db: Pool, config: Config, params: URLSearchPar
   if (!accounts.ok) return "http-" + accounts.status;
   const data = (await accounts.json().catch(() => null))?.results;
   if (!Array.isArray(data)) return "accounts";
-  if (onAccounts) await onAccounts(data);
+  if (onAccounts) await onAccounts(data, access_token);
   return data.length ? "verified" : "empty";
 }

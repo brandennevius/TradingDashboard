@@ -169,6 +169,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     window.history.replaceState(window.history.state, "", url);
   }, []);
   const messages: Record<string, string> = {
+    "preview-failed": "Could not compare this account. Refresh accounts and confirm the link. No trades changed.",
     verified: "SnapTrade returned linked accounts. Connection test passed.",
     empty: "Authorization succeeded. Link an account in SnapTrade Personal and try again.",
     invalid: "This request expired or was already used. Start a new check.",
@@ -187,6 +188,11 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
       </form>
       {rows.filter(r=>r.portfolio).map(r=><div key={r.key}>
         <p><strong>{r.portfolio}</strong> · {r.label}</p>
+        <form method="post" action="/api/snaptrade/start" className="branden-settings-actions">
+          <input type="hidden" name="preview" value={r.key} />
+          <button type="submit" className="trade-primary-button">Preview Sync</button>
+          <span>Last 30 days · read only · requires SnapTrade approval</span>
+        </form>
         <p>Last verified {new Date(r.checked).toLocaleString()}</p>
         <button type="button" className="trade-muted-button" disabled={busy} onClick={()=>update(r,r.portfolio!)}>Unlink</button>
       </div>)}
@@ -205,6 +211,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
         </div>
       </>}
       {message && <p role="status">{message}</p>}
+      {/^transactions-[45][0-9]{2}$/.test(result) && <p role="status">Transaction lookup failed (HTTP {result.slice(-3)}). No changes made.</p>}
       {/^http-[45][0-9]{2}$/.test(result) && <p role="status">SnapTrade account lookup failed (HTTP {result.slice(5)}). Try again or report this status.</p>}
       {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}
     </article>
