@@ -1566,6 +1566,9 @@ export async function deleteBrandenPortfolio(portfolio: string) {
     const target = await client.query("select id, group_id, group_role from trade_logs where user_id = $1 and portfolio_tag = $2 for update", ["branden", name]);
     validate(current, target.rows.map(row => ({ groupId: String(row.group_id || ""), groupRole: String(row.group_role || "none") })));
     const settings = withoutPortfolio(current);
+    if ((await client.query("select to_regclass('snaptrade_branden_links') as tbl")).rows[0]?.tbl) {
+      await client.query("delete from snaptrade_branden_links where portfolio=$1",[name]);
+    }
     await client.query(
       "delete from trade_screenshots where user_id = $1 and trade_id in (select id from trade_logs where user_id = $1 and portfolio_tag = $2)",
       ["branden", name]

@@ -132,7 +132,33 @@ function money(value: number) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
-function SnapTradeCheck() {
+type AccountLink = {key:string; label:string; portfolio:string|null; checked:string};
+function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
+  const [rows,setRows]=useState<AccountLink[]>([]);
+  const [account,pick]=useState("");
+  const [portfolio,choose]=useState("");
+  const [message,notify]=useState("");
+  const [busy,setBusy]=useState(false);
+  const selected=rows.find(r=>r.key===account && !r.portfolio);
+  const available=portfolios.filter(p=>!rows.some(r=>r.portfolio===p) && !/^(demo|all portfolios)$/i.test(p));
+  async function loadLinks(){
+    const res=await fetch("/api/snaptrade/links",{cache:"no-store"});
+    if(!res.ok) throw Error();
+    setRows(await res.json());
+  }
+  useEffect(()=>{loadLinks().catch(()=>notify("Could not load account links. Refresh to retry."))},[]);
+  async function update(row:AccountLink,name:string){
+    const action=row.portfolio?"unlink":"link";
+    if(!window.confirm((row.portfolio?"Unlink ":"Link ")+row.label+(row.portfolio?" from ":" to ")+name+"? Your trades will stay unchanged.")) return;
+    setBusy(true);
+    try {
+      const res=await fetch("/api/snaptrade/links",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,key:row.key,portfolio:name})});
+      pick(""); choose(""); setResult("");
+      await loadLinks();
+      notify(res.ok?(row.portfolio?"Portfolio unlinked.":"Portfolio linked. No trades imported."):"Link unavailable. Refresh accounts and check existing links.");
+    } catch {notify("Refresh Settings to verify the saved link.")}
+    finally {setBusy(false)}
+  }
   const [result, setResult] = useState("");
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -144,7 +170,7 @@ function SnapTradeCheck() {
   }, []);
   const messages: Record<string, string> = {
     verified: "SnapTrade returned linked accounts. Connection test passed.",
-    empty: "Authorization succeeded. Link a sandbox account in SnapTrade Personal and try again.",
+    empty: "Authorization succeeded. Link an account in SnapTrade Personal and try again.",
     invalid: "This request expired or was already used. Start a new check.",
     cancelled: "Authorization was cancelled or declined.",
     exchange: "Token exchange failed. Check the OAuth credentials and redirect URL.",
@@ -155,10 +181,30 @@ function SnapTradeCheck() {
     <article className="branden-settings-card">
       <span className="eyebrow">Brokerage</span>
       <h4>SnapTrade</h4>
-      <p>Check access to your linked accounts once. The journal won’t save tokens or import trades.</p>
+      <p>Choose an existing portfolio after authorizing read access. Linking saves the match only. No trades or tokens are imported.</p>
       <form className="branden-settings-actions" action="/api/snaptrade/start" method="post">
-        <button className="trade-primary-button" type="submit">Test read-only connection</button>
+        <button className="trade-primary-button" type="submit">Refresh accounts with SnapTrade</button>
       </form>
+      {rows.filter(r=>r.portfolio).map(r=><div key={r.key}>
+        <p><strong>{r.portfolio}</strong> · {r.label}</p>
+        <p>Last verified {new Date(r.checked).toLocaleString()}</p>
+        <button type="button" className="trade-muted-button" disabled={busy} onClick={()=>update(r,r.portfolio!)}>Unlink</button>
+      </div>)}
+      {rows.some(r=>!r.portfolio) && <>
+        <p>Match the last four characters to your brokerage statement. Choose within 15 minutes.</p>
+        <div className="branden-settings-actions">
+          <select aria-label="SnapTrade account" value={account} onChange={e=>pick(e.target.value)}>
+            <option value="">Choose account</option>
+            {rows.filter(r=>!r.portfolio).map(r=><option key={r.key} value={r.key}>{r.label}</option>)}
+          </select>
+          <select aria-label="Existing portfolio" value={portfolio} onChange={e=>choose(e.target.value)}>
+            <option value="">Choose existing portfolio</option>
+            {available.map(p=><option key={p}>{p}</option>)}
+          </select>
+          <button type="button" className="trade-primary-button" disabled={busy || !selected || !available.includes(portfolio)} onClick={()=>selected && update(selected,portfolio)}>Link portfolio</button>
+        </div>
+      </>}
+      {message && <p role="status">{message}</p>}
       {/^http-[45][0-9]{2}$/.test(result) && <p role="status">SnapTrade account lookup failed (HTTP {result.slice(5)}). Try again or report this status.</p>}
       {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}
     </article>
@@ -432,7 +478,7 @@ export default function BrandenSettingsPage() {
           <section className="column-settings-panel">
             {!canEdit && user ? <p className="muted">Read-only access. Settings cannot be changed.</p> : null}
             <div className="branden-settings-grid">
-              {canEdit && <SnapTradeCheck />}
+              {canEdit && <SnapTradeCheck portfolios={portfolios} />}
               <article className="branden-settings-card">
                 <span className="eyebrow">Reports</span>
                 <h4>Snapshot reports</h4>

@@ -34,7 +34,7 @@ export async function startCheck(db: Pool, config: Config) {
   return {url, browser};
 }
 
-export async function finishCheck(db: Pool, config: Config, params: URLSearchParams, browser: string, request = fetch) {
+export async function finishCheck(db: Pool, config: Config, params: URLSearchParams, browser: string, request = fetch, onAccounts?: (rows:unknown[])=>Promise<void>) {
   const state = params.get("state");
   if (!browser || !state || params.getAll("state").length !== 1) return "invalid";
   const result = await db.query(
@@ -61,5 +61,6 @@ export async function finishCheck(db: Pool, config: Config, params: URLSearchPar
   if (!accounts.ok) return "http-" + accounts.status;
   const data = (await accounts.json().catch(() => null))?.results;
   if (!Array.isArray(data)) return "accounts";
+  if (onAccounts) await onAccounts(data);
   return data.length ? "verified" : "empty";
 }

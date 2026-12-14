@@ -1,3 +1,4 @@
+import {remember} from "@/lib/snaptrade-links";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getPool } from "@/lib/store";
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
       const config = configuration(origin);
       const db = getPool();
       status = config && db ? await finishCheck(db, config, searchParams,
-        req.cookies.get(attemptCookie)?.value || "") : "unavailable";
+        req.cookies.get(attemptCookie)?.value || "", fetch, rows => remember(db,rows,process.env.APP_SECRET!)) : "unavailable";
     }
   } catch {
     status = "unavailable";
