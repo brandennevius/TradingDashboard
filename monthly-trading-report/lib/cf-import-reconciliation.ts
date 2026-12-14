@@ -93,7 +93,8 @@ export function applyManualFieldsToCfStatementTrade(
   const manualTags = combined(existing.customTags, carryover?.customTags).filter(tag => !CF_SYSTEM_TAGS.has(tag));
   const setups = combined(existing.setupTags, carryover?.setupTags);
   const mistakes = combined(existing.mistakeTags, carryover?.mistakeTags);
-  const checklist = combined(existing.checklistItems, carryover?.checklistItems);
+  const checklistIds = new Set(existing.checklistItems.map(item => item.id));
+  const checklist = [...existing.checklistItems, ...(carryover?.checklistItems || []).filter(item => !checklistIds.has(item.id))];
   const screenshots = combined(existing.screenshots, carryover?.screenshots);
   const chartLinks = combined(existing.chartLinks, carryover?.chartLinks);
 
