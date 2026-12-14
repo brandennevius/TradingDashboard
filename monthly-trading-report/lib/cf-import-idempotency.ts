@@ -57,24 +57,28 @@ export function mergeCfExecutionHistory(
     statementEndDate?: string;
     currentStatementSymbols?: string[];
     currentOpenSymbols?: string[];
+    mergedTradeExecutions?: TradeExecution[];
   } = {}
 ) {
   const currentKeys = new Set(currentStatement.map(brokerTransactionKey).filter(Boolean));
   const currentSymbols = new Set((options.currentStatementSymbols || []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean));
-  const isBroadStatementReplay = Boolean(
-    options.statementStartDate
-      && options.statementEndDate
-      && dateDaysBetween(options.statementStartDate, options.statementEndDate) >= 7
-  );
+  const startDate = options.statementStartDate || "";
+  const endDate = options.statementEndDate || "";
+  const isBroadStatementReplay = Boolean(startDate && endDate && dateDaysBetween(startDate, endDate) >= 7);
 
+  // A statement can replace a symbol's history, but it cannot supply fills
+  // from before its start that a saved manual merge still references.
+  const mergeHistoryKeys = new Set((options.mergedTradeExecutions || []).map(execution =>
+    `${execution.source}|${brokerTransactionKey(execution)}`
+  ));
   return [
     ...existing.filter((execution) => {
       const key = brokerTransactionKey(execution);
       const symbol = String(execution.source || "").trim().toUpperCase();
-      if (isBroadStatementReplay && currentSymbols.has(symbol)) {
-        return false;
-      }
-      return !key || !currentKeys.has(key);
+      if (key && currentKeys.has(key)) return false;
+      if (!isBroadStatementReplay || !currentSymbols.has(symbol)) return true;
+      return execution.date < startDate
+        && mergeHistoryKeys.has(`${execution.source}|${key}`);
     }),
     ...currentStatement
   ];
