@@ -1,0 +1,192 @@
+.journal-settings {
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.journal-settings .column-settings-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.branden-route-shell .journal-settings .settings-overview {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.journal-settings .settings-utilities,
+.journal-settings .settings-section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.branden-route-shell .journal-settings :is(.branden-settings-card, .settings-section) {
+  background: #fffef8;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 14px;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.journal-settings h2,
+.journal-settings h3,
+.journal-settings p {
+  margin: 0;
+}
+
+.journal-settings h2 {
+  font-size: 1.17rem;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+}
+
+.journal-settings h3 {
+  font-size: .98rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.journal-settings :is(.settings-section-heading p, .settings-support-copy, .settings-details p, .settings-section p, .settings-utilities p, .settings-link-account p) {
+  color: #566150;
+  font-size: .86rem;
+  line-height: 1.5;
+}
+
+.journal-settings .settings-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.journal-settings .settings-section-heading p {
+  margin-top: 4px;
+}
+
+.journal-settings .settings-account {
+  display: grid;
+  gap: 13px;
+  padding: clamp(13px, 1.5vw, 19px);
+  border: 1px solid #dce5d4;
+  border-radius: 11px;
+  background: #f5f8ef;
+  min-width: 0;
+}
+
+.journal-settings .settings-sync-state {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #e8ebe3;
+  color: #42513e;
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.journal-settings .settings-sync-state[data-state="on"] {
+  background: #dcebd5;
+  color: #2e5b2c;
+}
+
+.journal-settings .settings-sync-state[data-state="paused"] {
+  background: #f7e8cc;
+  color: #67491e;
+}
+
+.journal-settings .settings-account-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.journal-settings .settings-account-meta dt {
+  color: #566150;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.journal-settings .settings-account-meta dd {
+  margin: 3px 0 0;
+  font-size: .87rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-settings .settings-details {
+  border-top: 1px solid var(--workspace-rule);
+  min-width: 0;
+}
+
+.journal-settings .settings-details summary {
+  padding: 8px 0 0;
+  font-size: .86rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.journal-settings .settings-details p,
+.journal-settings .settings-details .branden-settings-actions {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.journal-settings .settings-report-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-top: 1px solid var(--workspace-rule);
+  padding-top: 11px;
+}
+
+.branden-route-shell .journal-settings .column-settings-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 6px 12px;
+}
+
+.journal-settings .column-settings-row {
+  border: 0;
+}
+
+.branden-route-shell .journal-settings .column-settings-row label {
+  padding: 7px 8px;
+  min-height: 36px;
+  border-radius: 6px;
+  border: 0;
+  background: #f3f6ed;
+}
+
+.journal-settings input[type="checkbox"] {
+  accent-color: #49713b;
+}
+
+.journal-settings .hidden-trades-table-wrap {
+  overflow-x: auto;
+}
+
+.journal-settings .hidden-trades-table {
+  min-width: 720px;
+}
+
+.journal-settings .settings-brokerage [role="status"] {
+  padding: 9px 12px;
+  border: 1px solid var(--workspace-rule);
+  border-radius: 7px;
+  font-size: .86rem;
+}
+
+@media (max-width: 1050px) {
+  .branden-route-shell .journal-settings .settings-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .journal-settings .column-settings-head,
+  .journal-settings .hidden-trades-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}

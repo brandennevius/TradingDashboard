@@ -1,5 +1,7 @@
 "use client";
 
+import "./settings.css";
+
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -186,16 +188,28 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     unavailable: "Connection test unavailable. Check the server configuration and try again."
   };
   return (
-    <article className="branden-settings-card">
-      <span className="eyebrow">Brokerage</span>
-      <h4>SnapTrade</h4>
-      <p>Link an account to an existing portfolio. Daily sync is optional. SnapTrade cannot overwrite existing journal entries.</p>
-      <form className="branden-settings-actions" action="/api/snaptrade/start" method="post">
-        <button className="trade-primary-button" type="submit">Refresh accounts with SnapTrade</button>
-      </form>
-      {rows.filter(r=>r.portfolio).map(r=><div key={r.key}>
-        <p><strong>{r.portfolio}</strong> · {r.label}</p>
-        <p>Daily sync · {r.enabled?"On":r.enabled===false?"Paused · retry disconnect":"Off"} · Last successful sync: {r.success?new Date(r.success).toLocaleString():"None yet"}</p>
+    <article id="brokerage" className="branden-settings-card settings-brokerage">
+      <div className="settings-section-heading">
+        <div>
+          <h2>Brokerage</h2>
+          <p>Connect your brokerage accounts through SnapTrade.</p>
+        </div>
+        <form action="/api/snaptrade/start" method="post">
+          <button className="trade-muted-button" type="submit">{rows.length ? "Refresh accounts" : "Connect SnapTrade"}</button>
+        </form>
+      </div>
+      {rows.filter(r=>r.portfolio).map(r=><section key={r.key} className="settings-account" aria-label={r.portfolio || undefined}>
+        <div className="settings-section-heading">
+          <div><h3>{r.portfolio}</h3><p>{r.label}</p></div>
+          <span className="settings-sync-state" data-state={r.enabled ? "on" : r.enabled === false ? "paused" : "off"}>
+            Daily sync {r.enabled ? "on" : r.enabled === false ? "paused" : "off"}
+          </span>
+        </div>
+        <dl className="settings-account-meta">
+          <div><dt>Last successful sync</dt><dd>{r.success ? new Date(r.success).toLocaleString() : "None yet"}</dd></div>
+          <div><dt>Account verified</dt><dd>{new Date(r.checked).toLocaleString()}</dd></div>
+        </dl>
+        <div className="branden-settings-actions settings-sync-actions">
         {r.enabled==null ? <form method="post" action="/api/snaptrade/start" onSubmit={e=>{if(!window.confirm("Allow encrypted storage of read-only authorization and daily imports for "+r.portfolio+"? Existing trades will not be changed."))e.preventDefault()}}>
           <input type="hidden" name="preview" value={r.key}/><input type="hidden" name="mode" value="daily"/>
           <button type="submit" className="trade-primary-button">Enable daily sync</button>
@@ -203,30 +217,37 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
           <input type="hidden" name="key" value={r.key}/>
           <button type="submit" className="trade-muted-button" name="action" value="disable">Disconnect daily sync</button>
         </form>}
-        <p>Scheduled daily at 11:15 UTC. Imports eligible new USD stock and ETF long trades from the day after activation through yesterday (30-day window, up to 250 fills). Existing positions and uncertain fills need review.</p>
-        <details><summary>Protected journal values</summary>
+        <form method="post" action={r.enabled?"/api/snaptrade/daily":"/api/snaptrade/start"} className="branden-settings-actions">
+          <input type="hidden" name="key" value={r.key}/>
+          <input type="hidden" name="preview" value={r.key} />
+          <button type="submit" className={r.enabled ? "trade-primary-button" : "trade-muted-button"}>Preview sync</button>
+
+        </form>
+        </div>
+        <p className="settings-support-copy">Preview covers the last 30 days. Daily sync runs at 11:15 UTC and adds eligible new trades after activation.</p>
+        <details className="settings-details"><summary>Protected journal values</summary>
           <p>Sync only adds new trades. Existing prices, stops, setups, notes and attachments remain yours. Differences below compare the first import with your current values.</p>
           {r.overrides?.map((v,i)=><p key={i}>{v.symbol} · {v.field} · imported {v.broker} → journal {v.current_value}</p>)}
           {!r.overrides?.length && <p>No changes to imported prices, quantity or commission detected.</p>}
         </details>
-        <details><summary>Sync history ({r.history?.length||0})</summary>
+        <details className="settings-details"><summary>Sync history ({r.history?.length||0})</summary>
         {r.history?.map((h,i)=><p key={i}><strong>{h.kind}</strong> · {new Date(h.created).toLocaleString()}<br/>{h.detail}</p>)}
         {!r.history?.length && <p>No sync events yet.</p>}</details>
-        <form method="post" action={r.enabled?"/api/snaptrade/daily":"/api/snaptrade/start"} className="branden-settings-actions">
-          <input type="hidden" name="key" value={r.key}/>
-          <input type="hidden" name="preview" value={r.key} />
-          <button type="submit" className="trade-primary-button">Preview Sync</button>
-          <span>Last 30 days · review before importing</span>
-        </form>
+        <details className="settings-details">
+          <summary>Manage connection</summary>
+          <p>Daily sync supports new USD stock and ETF long trades, up to 250 fills per check. Review activity on existing positions separately.</p>
+          <div className="branden-settings-actions">
         <form method="post" action="/api/snaptrade/apply" onSubmit={e=>{if(!window.confirm("Remove the latest unchanged SnapTrade batch from "+r.portfolio+"? This removes all trades added in that batch."))e.preventDefault()}}>
           <input type="hidden" name="undo" value={r.key}/>
           <input type="hidden" name="confirm" value="yes"/>
           <button type="submit" className="trade-muted-button">Undo last SnapTrade import</button>
         </form>
-        <p>Last verified {new Date(r.checked).toLocaleString()}</p>
         <button type="button" className="trade-muted-button" disabled={busy || r.enabled!=null} onClick={()=>update(r,r.portfolio!)}>Unlink</button>{r.enabled!=null && <small> Disconnect daily sync before unlinking.</small>}
-      </div>)}
-      {rows.some(r=>!r.portfolio) && <>
+          </div>
+        </details>
+      </section>)}
+      {rows.some(r=>!r.portfolio) && <div className="settings-account settings-link-account">
+        <h3>Link a portfolio</h3>
         <p>Match the last four characters to your brokerage statement. Choose within 15 minutes.</p>
         <div className="branden-settings-actions">
           <select aria-label="SnapTrade account" value={account} onChange={e=>pick(e.target.value)}>
@@ -239,7 +260,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
           </select>
           <button type="button" className="trade-primary-button" disabled={busy || !selected || !available.includes(portfolio)} onClick={()=>selected && update(selected,portfolio)}>Link portfolio</button>
         </div>
-      </>}
+      </div>}
       {message && <p role="status">{message}</p>}
       {/^imported-\d+$/.test(result) && <p role="status">Added {result.slice(9)} new trades. Existing entries unchanged. Preview again to verify.</p>}
       {/^transactions-[45][0-9]{2}$/.test(result) && <p role="status">Transaction lookup failed (HTTP {result.slice(-3)}). No changes made.</p>}
@@ -497,12 +518,12 @@ export default function BrandenSettingsPage() {
   }
 
   return (
-    <div className="branden-journal-content">
+    <div className="branden-journal-content journal-settings">
         <header className="branden-route-header">
           <div>
             <p className="eyebrow">Branden journal</p>
             <h1>Settings</h1>
-            <span>Backups, portfolio defaults, and trade-log column preferences.</span>
+            <span>Manage brokerage connections, reports, backups, and trade log preferences.</span>
           </div>
         </header>
 
@@ -515,47 +536,56 @@ export default function BrandenSettingsPage() {
         {!isLoading && !error ? (
           <section className="column-settings-panel">
             {!canEdit && user ? <p className="muted">Read-only access. Settings cannot be changed.</p> : null}
-            <div className="branden-settings-grid">
+            <div className="branden-settings-grid settings-overview">
               {canEdit && <SnapTradeCheck portfolios={portfolios} />}
+              <div className="settings-utilities">
               <article className="branden-settings-card">
-                <span className="eyebrow">Reports</span>
-                <h4>Snapshot reports</h4>
-                <p>Generate and email Daily or Month-to-Date snapshots from the selected portfolio. Download-only actions remain available here for validation.</p>
-                <div className="branden-settings-actions">
-                  <button className="trade-primary-button" type="button" disabled={!canGenerateSnapshot || isGeneratingDailySnapshot} onClick={generateAndSendDailySnapshot}>
-                    {isGeneratingDailySnapshot ? "Generating Daily Snapshot..." : "Generate and Send Daily Snapshot"}
+                <h2>Snapshot reports</h2>
+                <p>Email or download a snapshot for the selected portfolio.</p>
+                <div className="settings-report-row">
+                  <h3>Daily</h3>
+                  <div className="branden-settings-actions">
+                    <button aria-label="Email daily snapshot" className="trade-primary-button" type="button" disabled={!canGenerateSnapshot || isGeneratingDailySnapshot} onClick={generateAndSendDailySnapshot}>
+                    {isGeneratingDailySnapshot ? "Generating Daily Snapshot..." : "Email"}
                   </button>
-                  <button className="trade-primary-button" type="button" disabled={!canGenerateSnapshot || isGeneratingMtdSnapshot || !isMtdEmailConfigured} onClick={generateAndSendMtdSnapshot}>
-                    {isGeneratingMtdSnapshot ? "Generating MTD Snapshot..." : "Generate and Send MTD Snapshot"}
+                    <button aria-label="Download daily snapshot" className="trade-muted-button" type="button" disabled={!canGenerateSnapshot || isGeneratingDailySnapshot} onClick={generateDailySnapshot}>
+                    Download
                   </button>
-                  <button className="trade-muted-button" type="button" disabled={!canGenerateSnapshot || isGeneratingDailySnapshot} onClick={generateDailySnapshot}>
-                    Download Daily Snapshot Only
+                  </div>
+                </div>
+                <div className="settings-report-row">
+                  <h3>Month to date</h3>
+                  <div className="branden-settings-actions">
+                    <button aria-label="Email month-to-date snapshot" className="trade-primary-button" type="button" disabled={!canGenerateSnapshot || isGeneratingMtdSnapshot || !isMtdEmailConfigured} onClick={generateAndSendMtdSnapshot}>
+                    {isGeneratingMtdSnapshot ? "Generating MTD Snapshot..." : "Email"}
                   </button>
-                  <button className="trade-muted-button" type="button" disabled={!canGenerateSnapshot || isGeneratingMtdSnapshot} onClick={generateMtdSnapshot}>
-                    Download MTD Snapshot Only
+                    <button aria-label="Download month-to-date snapshot" className="trade-muted-button" type="button" disabled={!canGenerateSnapshot || isGeneratingMtdSnapshot} onClick={generateMtdSnapshot}>
+                    Download
                   </button>
+                  </div>
                 </div>
                 {!isMtdEmailConfigured ? <p className="muted">MTD email delivery is disabled until SMTP settings are configured.</p> : null}
               </article>
               <article className="branden-settings-card">
-                <span className="eyebrow">Backup</span>
-                <h4>Full journal backup</h4>
+                <h2>Journal backup</h2>
                 <p>Export or restore trades, executions, screenshots, setup builder data, watchlists, portfolios, and settings.</p>
                 <div className="branden-settings-actions">
                   <button className="trade-muted-button" type="button" onClick={exportBackup}>
-                    Export Full Backup
+                    Export Backup
                   </button>
                   <button className="trade-danger-button" type="button" onClick={() => backupInputRef.current?.click()} disabled={!canEdit}>
-                    Import Full Backup
+                    Restore Backup
                   </button>
                 </div>
               </article>
+              </div>
             </div>
 
+            <section className="settings-section">
             <div className="column-settings-head">
               <div>
-                <p className="eyebrow">Trade Log Columns</p>
-                <h3>{activePortfolio ? `${activePortfolio} columns` : "Default columns"}</h3>
+                <h2>Trade log columns</h2>
+                <p>Choose which columns appear in your trade log.</p>
               </div>
               <label>
                 Column scope
@@ -581,11 +611,12 @@ export default function BrandenSettingsPage() {
               ))}
             </div>
 
-            <section className="hidden-trades-panel">
+            </section>
+
+            <section className="hidden-trades-panel settings-section">
               <div className="hidden-trades-head">
                 <div>
-                  <p className="eyebrow">Hidden trades</p>
-                  <h4>Excluded from reports</h4>
+                  <h2>Hidden trades</h2>
                   <p>{hiddenTrades.length} hidden {hiddenTrades.length === 1 ? "trade" : "trades"}</p>
                 </div>
                 <div className="hidden-trades-actions">
