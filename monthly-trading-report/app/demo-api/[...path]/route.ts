@@ -41,6 +41,19 @@ export async function GET(request: NextRequest, context: Context) {
       publicUrl: demoOAuthOrigin + demoOAuthPage
     });
     case "demo/snaptrade/callback": return oauthCallback(request);
+    case "snaptrade/exposure": {
+      const data = demoData(stage);
+      const now = new Date().toISOString();
+      return respond(data.portfolios.map((portfolio,index) => {
+        const trades = data.trades.filter(t => t.portfolioTag === portfolio && !t.hidden && t.groupRole !== "child");
+        const pnl = trades.reduce((sum,t) => sum + Number(t.pnl || 0),0);
+        const invested = trades.filter(t => t.status === "OPEN").reduce((sum,t) => sum + Math.abs(t.shares * t.avgEntry),0);
+        const equity = (index ? 75000 : 100000) + pnl;
+        const cash = equity - invested;
+        return { portfolio, pnl, authorization:"Simulated · read-only", lastSync:now, failure:null, review:null,
+          snapshot:{ equity, cash, invested, buyingPower:Math.max(0,cash)*(index ? 1 : 2), asOf:now, positionsAsOf:now, differences:[] } };
+      }));
+    }
     case "demo/replay": return respond(demoReplay(stage));
     case "session": return respond({ user: demoData(stage).user });
     case "trades":

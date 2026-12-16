@@ -1,4 +1,5 @@
 "use client";
+import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
 
@@ -209,6 +210,7 @@ export default function BrandenDashboardPage() {
   const [portfolioMeta, setPortfolioMeta] = useState<Record<string, { currentEquity?: number }>>({});
   const [setupTemplates, setSetupTemplates] = useState<SetupChecklistTemplate[]>([]);
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection("");
+  const brokerData = useExposure(activePortfolio);
   const [startDate, setStartDate] = useState(demo ? "2026-09-21" : currentMonthStartDate());
   const [endDate, setEndDate] = useState(demo ? "2026-12-13" : currentDate());
   const [isLoading, setIsLoading] = useState(true);
@@ -380,6 +382,7 @@ export default function BrandenDashboardPage() {
 
         {error ? <p className="status error">{error}</p> : null}
 
+        {!demo && <BrokerExposure data={brokerData} />}
         <div className="trade-date-filters trade-toolbar-filters">
           <label>
             Start date

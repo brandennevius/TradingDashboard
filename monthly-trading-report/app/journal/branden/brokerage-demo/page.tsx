@@ -58,6 +58,10 @@ export default function BrokerageDemo() {
       empty: "SnapTrade authorized access. No linked accounts were returned.",
       cancelled: "Authorization was cancelled.",
       invalid: "This authorization attempt expired or could not be verified. Start again.",
+      client: "SnapTrade rejected the demo client credentials. Check the preview configuration.",
+      grant: "SnapTrade rejected the authorization code. Start again and check the registered callback URL if this repeats.",
+      "missing-token": "SnapTrade returned no usable access token.",
+      scope: "The token did not have the expected read-only scope.",
       exchange: "SnapTrade could not exchange the authorization code.",
       "account-error": "The SnapTrade account check did not complete.",
       unavailable: "OAuth is unavailable at this address."

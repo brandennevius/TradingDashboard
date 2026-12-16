@@ -60,11 +60,11 @@ function sampleExecutions(trade: TradeLogEntry): TradeExecution[] {
 }
 
 export function demoData(stage: Stage) {
-  const trades = [simulatedTrade(stage), ...(sample.trades.slice(1) as TradeLogEntry[]).map(trade => ({
-    ...trade, portfolioTag: demoPortfolio, importSource: "snaptrade", executions: sampleExecutions(trade)
+  const trades = [simulatedTrade(stage), ...(sample.trades.slice(1) as TradeLogEntry[]).map((trade, index) => ({
+    ...trade, portfolioTag: index % 3 === 2 ? "Demo IRA" : demoPortfolio, importSource: "snaptrade", executions: sampleExecutions(trade)
   }))];
   return { ...sample, user: { ...sample.user, name: "SnapTrade Demo" }, trades,
-    portfolios: [demoPortfolio], defaultPortfolio: demoPortfolio, portfolioMeta: {},
+    portfolios: [demoPortfolio, "Demo IRA"], defaultPortfolio: demoPortfolio, portfolioMeta: {},
     brokerPortfolioSnapshots: [], equityHistory: [] };
 }
 

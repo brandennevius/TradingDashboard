@@ -65,10 +65,16 @@ export async function completeDemoOAuth(config: Config, params: URLSearchParams,
     headers: { Authorization: basicAuth },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: config.callback, code_verifier: attempt.verifier })
   });
-  if (!tokenResponse.ok) return "exchange";
+  if (!tokenResponse.ok) {
+    const error = (await tokenResponse.json().catch(() => null))?.error;
+    if (error === "invalid_client" || tokenResponse.status === 401) return "client";
+    if (error === "invalid_grant") return "grant";
+    return "exchange";
+  }
   const token = await tokenResponse.json();
   try {
-    if (typeof token?.access_token !== "string" || !token.access_token || (token.scope && token.scope !== "read")) return "exchange";
+    if (typeof token?.access_token !== "string" || !token.access_token) return "missing-token";
+    if (token.scope && token.scope !== "read") return "scope";
     const accounts = await request("https://api.snaptrade.com/accounts/all", {
       redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000),
       headers: { Authorization: "Bearer " + token.access_token }

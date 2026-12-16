@@ -1,4 +1,5 @@
 "use client";
+import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -31,6 +32,7 @@ export default function BrandenOpenPositionsPage() {
   const [portfolioMeta, setPortfolioMeta] = useState<Record<string, PortfolioMeta>>({});
   const [brokerPortfolioSnapshots, setBrokerPortfolioSnapshots] = useState<BrokerPortfolioSnapshot[]>([]);
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection("");
+  const brokerData = useExposure(activePortfolio);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -117,6 +119,7 @@ export default function BrandenOpenPositionsPage() {
 
         {!isLoading && !error ? (
           <div className="branden-open-positions-stack">
+            <BrokerExposure data={brokerData} />
             <OpenHeatDashboard
               trades={brandenTrades}
               activePortfolio={activePortfolio}
