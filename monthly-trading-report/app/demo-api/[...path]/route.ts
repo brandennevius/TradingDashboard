@@ -1,0 +1,63 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { summarizeJournalExits } from "@/lib/journal-exit-summary";
+import { demoCandles, demoCookie, demoData, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
+
+type Context = { params: Promise<{ path: string[] }> };
+const respond = (data: unknown, status = 200) =>
+  NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+
+export async function GET(request: NextRequest, context: Context) {
+  if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
+  const path = (await context.params).path.join("/");
+  const stage = demoStage(request.cookies.get(demoCookie)?.value);
+  switch (path) {
+    case "demo/replay": return respond(demoReplay(stage));
+    case "session": return respond({ user: demoData(stage).user });
+    case "trades":
+    case "settings/branden-portfolios":
+    case "settings/setup-checklists":
+    case "journal/branden/trade-log":
+    case "journal/branden/daily-review":
+    case "journal/branden/calendar":
+    case "journal/branden/benchmark":
+    case "journal/branden/equity-history":
+      return respond(demoData(stage));
+    case "public/branden-open-positions": {
+      const data = demoData(stage);
+      return respond({ ...data, trades: data.trades.filter(trade => trade.status === "OPEN") });
+    }
+    case "settings/branden-columns": return respond({});
+    case "market-gauge": return respond({ indexRegimes: [], leaderRegimes: [], components: [] });
+    case "settings/market-cycle": return respond({ entries: [] });
+    case "watchlists": return respond({ watchlists: [] });
+    case "journal/branden/exit-analysis": {
+      const data = demoData(stage);
+      const summary = await summarizeJournalExits(request.nextUrl, data.trades.filter(trade => trade.exitDate),
+        async symbols => ({ candles: new Map(symbols.map(symbol => [symbol, demoCandles(symbol, stage)])), failed: new Set() }));
+      return respond({ user: data.user, ...summary });
+    }
+    case "journal/branden/market-context": return respond({ contexts: {} });
+    case "journal/branden/mtd-snapshot": return respond({ emailConfigured: false });
+    default:
+      if (path.startsWith("market-data/")) return respond({
+        candles: demoCandles(path.slice("market-data/".length), stage)
+      });
+      return respond({ error: "This service is unavailable in the simulated journal." }, 404);
+  }
+}
+
+export async function POST(request: NextRequest, context: Context) {
+  if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
+  const path = (await context.params).path.join("/");
+  if (path !== "demo/replay") return respond({ error: "The public journal is read-only." }, 403);
+  if (request.headers.get("origin") !== request.nextUrl.origin) return respond({ error: "Invalid origin." }, 403);
+  const body = await request.json().catch(() => null);
+  const current = demoStage(request.cookies.get(demoCookie)?.value);
+  if (body?.action !== "reset" && (body?.action !== "apply" || body?.stage !== current)) {
+    return respond({ error: "Refresh the preview before applying a fill." }, 409);
+  }
+  const stage = body.action === "reset" ? "open" : stages[Math.min(stages.indexOf(current) + 1, stages.length - 1)];
+  const response = respond(demoReplay(stage));
+  response.cookies.set(demoCookie, stage, { path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
+  return response;
+}
