@@ -7,11 +7,18 @@ import type { demoReplay } from "@/lib/public-journal-demo";
 type Replay = ReturnType<typeof demoReplay>;
 
 export default function BrokerageDemo() {
+  const [authorization, setAuthorization] = useState<{ available: boolean; publicUrl: string } | null>(null);
+  const [oauthResult, setOAuthResult] = useState("");
   const [data, setData] = useState<Replay | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setOAuthResult(params.get("oauth") || "");
+    fetch("/api/demo/snaptrade/status").then(async response => {
+      if (response.ok) setAuthorization(await response.json());
+    }).catch(() => undefined);
     fetch("/api/demo/replay").then(async response => {
       if (!response.ok) throw new Error("Could not load the simulated brokerage.");
       setData(await response.json());
@@ -39,6 +46,23 @@ export default function BrokerageDemo() {
   return <section className="branden-journal-main" style={{ padding: "2rem", maxWidth: "56rem" }}>
     <p className="eyebrow">SnapTrade integration · Simulated account</p>
     <h1>Brokerage Sync</h1>
+    <h2>Verify a SnapTrade connection</h2>
+    <p>Use a SnapTrade Personal workspace with a connected test brokerage. The read-only check reports whether SnapTrade returned linked accounts. Your journal demo always uses simulated fills.</p>
+    {authorization?.available ? (
+      <form action="/api/demo/snaptrade/start" method="post">
+        <button className="trade-primary-button" type="submit">Authorize with SnapTrade</button>
+      </form>
+    ) : authorization && <p>OAuth is unavailable at this address. <Link href={authorization.publicUrl}>Open the reviewer URL</Link></p>}
+    {oauthResult && <p role="status">{{
+      verified: "SnapTrade returned linked accounts. Read-only connection verified.",
+      empty: "SnapTrade authorized access. No linked accounts were returned.",
+      cancelled: "Authorization was cancelled.",
+      invalid: "This authorization attempt expired or could not be verified. Start again.",
+      exchange: "SnapTrade could not exchange the authorization code.",
+      "account-error": "The SnapTrade account check did not complete.",
+      unavailable: "OAuth is unavailable at this address."
+    }[oauthResult] || "The authorization did not complete."}</p>}
+    <h2>Replay a simulated import</h2>
     <p>Apply a simulated IBKR fill, then open the Trade Log or Dashboard to see the same position update.</p>
     {error && <p role="alert">{error}</p>}
     {data && <>

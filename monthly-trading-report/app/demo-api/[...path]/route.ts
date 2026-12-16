@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
 import { demoCandles, demoCookie, demoData, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
 
@@ -6,11 +7,40 @@ type Context = { params: Promise<{ path: string[] }> };
 const respond = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 
+function oauthRedirect(url: URL) {
+  const response = NextResponse.redirect(url, 303);
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
+
+const oauthCookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
+
+async function oauthCallback(request: NextRequest) {
+  const config = demoOAuthConfig(request.nextUrl.origin);
+  let status = "unavailable";
+  if (config) {
+    try {
+      status = await completeDemoOAuth(config, request.nextUrl.searchParams, request.cookies.get(demoOAuthCookie)?.value || "");
+    } catch {
+      status = "account-error";
+    }
+  }
+  const response = oauthRedirect(new URL(demoOAuthPage + "?oauth=" + status, request.nextUrl.origin));
+  response.cookies.set(demoOAuthCookie, "", { ...oauthCookieOptions, maxAge: 0 });
+  return response;
+}
+
 export async function GET(request: NextRequest, context: Context) {
   if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
   const path = (await context.params).path.join("/");
   const stage = demoStage(request.cookies.get(demoCookie)?.value);
   switch (path) {
+    case "demo/snaptrade/status": return respond({
+      available: Boolean(demoOAuthConfig(request.nextUrl.origin)),
+      publicUrl: demoOAuthOrigin + demoOAuthPage
+    });
+    case "demo/snaptrade/callback": return oauthCallback(request);
     case "demo/replay": return respond(demoReplay(stage));
     case "session": return respond({ user: demoData(stage).user });
     case "trades":
@@ -49,8 +79,16 @@ export async function GET(request: NextRequest, context: Context) {
 export async function POST(request: NextRequest, context: Context) {
   if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
   const path = (await context.params).path.join("/");
-  if (path !== "demo/replay") return respond({ error: "The public journal is read-only." }, 403);
   if (request.headers.get("origin") !== request.nextUrl.origin) return respond({ error: "Invalid origin." }, 403);
+  if (path === "demo/snaptrade/start") {
+    const config = demoOAuthConfig(request.nextUrl.origin);
+    if (!config) return oauthRedirect(new URL(demoOAuthPage + "?oauth=unavailable", request.nextUrl.origin));
+    const { url, cookie } = beginDemoOAuth(config);
+    const response = oauthRedirect(url);
+    response.cookies.set(demoOAuthCookie, cookie, { ...oauthCookieOptions, maxAge: demoOAuthLifetime });
+    return response;
+  }
+  if (path !== "demo/replay") return respond({ error: "The public journal is read-only." }, 403);
   const body = await request.json().catch(() => null);
   const current = demoStage(request.cookies.get(demoCookie)?.value);
   if (body?.action !== "reset" && (body?.action !== "apply" || body?.stage !== current)) {
