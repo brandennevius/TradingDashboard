@@ -1,10 +1,11 @@
-import {issue,proposals,journalQuery} from "./snaptrade-apply";
+import {positionUpdates, type PositionUpdate} from "./snaptrade-position";
+import {issue,proposals,journalQuery,activityId} from "./snaptrade-apply";
 import {randomBytes} from "node:crypto";
 import type {Pool} from "pg";
 import {choices} from "./snaptrade-links";
 import type {TradeExecution} from "./types";
 
-export type Journal = {status?:string;symbol:string;side:string;avg_entry:string;exit_price:string;entry_date:string;exit_date:string;executions:TradeExecution[];hidden:boolean;group_role:string};
+export type Journal = {id?:string;shares?:string|number;commission?:string|number;pnl?:string|number;return_percent?:string|number;status?:string;symbol:string;side:string;avg_entry:string;exit_price:string;entry_date:string;exit_date:string;executions:TradeExecution[];hidden:boolean;group_role:string};
 export type Activity = {type?:string; date?:string; price?:string; units?:string; fee?:string; transaction_id?:string; instrument?:{symbol?:string;kind?:string;currency?:string}};
 const positive=(x:unknown)=>Number.isFinite(Number(x)) && Number(x)>0;
 const near=(a:number,b:number)=>Math.abs(a-b)<1e-7;
@@ -69,23 +70,30 @@ export async function preview(db:Pool, key:string, accounts:unknown[], token:str
   if(await linked()!==portfolio) throw Error("Link changed");
   const items=compare(data,journal.rows);
   const trades=Number(pagination?.total)===data.length ? proposals(data,items,journal.rows,key) : [];
-  return {portfolio,start,end,total:pagination?.total,items,trades,ticket:trades.length?issue(key,portfolio,journal.rows,trades):""};
+  const snapshots = trades.length < items.length && journal.rows.some(t=>t.status==="OPEN" && t.executions?.[0]?.source==="snaptrade")
+    ? await db.query("SELECT to_regclass('snaptrade_journal_batches') AS tbl") : null;
+  const baseline = snapshots?.rows[0]?.tbl ? (await db.query(`SELECT x AS row FROM snaptrade_journal_batches b
+    CROSS JOIN LATERAL jsonb_array_elements(b.inserted) x
+    WHERE b.fingerprint=$1 AND b.portfolio=$2 AND NOT b.undone ORDER BY b.created DESC, b.batch DESC`,[key,portfolio])).rows.map(r=>r.row) : [];
+  const updates = Number(pagination?.total)===data.length ? positionUpdates(data,items,journal.rows,baseline,r=>activityId(key,r)) : [];
+  return {portfolio,start,end,total:pagination?.total,items,trades,updates,ticket:trades.length||updates.length?issue(key,portfolio,journal.rows,trades,updates):""};
 }
 
 const esc=(v:unknown)=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
-export function renderPreview(report:{ticket?:string;trades?:ReturnType<typeof proposals>;portfolio:string;start:string;end:string;total?:number;items:ReturnType<typeof compare>}){
+export function renderPreview(report:{ticket?:string;updates?:PositionUpdate[];trades?:ReturnType<typeof proposals>;portfolio:string;start:string;end:string;total?:number;items:ReturnType<typeof compare>}){
   const {portfolio,start,end,total,items}=report;
   const nonce=randomBytes(18).toString("base64");
   const counts=["Likely match","Review","Unmatched"].map(s=>items.filter(i=>i.status===s).length+" "+s.toLowerCase()).join(" &nbsp; / &nbsp; ");
   const table=items.map(i=>"<tr>"+[i.day,i.symbol,i.side,i.qty,i.price,i.currency,i.fee,i.status,i.detail].map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>").join("");
-  const actions=report.trades?.length && report.ticket ? `<form method="post" action="/api/snaptrade/apply">
+  const actions=(report.trades?.length || report.updates?.length) && report.ticket ? `<form method="post" action="/api/snaptrade/apply">
   <input type="hidden" name="ticket" value="${esc(report.ticket)}">
-  <h2>New trades in ${esc(portfolio)}</h2>
-  <p>Select complete trades to add. Existing journal entries stay unchanged. The preview expires in 10 minutes.</p>
-  ${report.trades.map(t=>`<p><label><input type="checkbox" name="symbol" value="${esc(t.symbol)}"> <b>${esc(t.symbol)}</b> · ${t.executions.length} fills · ${t.shares} shares at $${t.entry.toFixed(4)} · ${t.end?"Closed at $"+t.exit+" · net P&amp;L $"+t.pnl.toFixed(4):"Open"} · fees $${t.fees}</label></p>`).join("")}
-  <p><label><input type="checkbox" name="confirm" value="yes" required> I verified these are missing long trades with no earlier open quantity.</label></p>
+  <h2>Proposed changes in ${esc(portfolio)}</h2>
+  <p>Select the imports and position updates you want to apply. The preview expires in 10 minutes.</p>
+  ${(report.trades||[]).map(t=>`<p><label><input type="checkbox" name="symbol" value="${esc(t.symbol)}"> <b>${esc(t.symbol)}</b> · ${t.executions.length} fills · ${t.shares} shares at $${t.entry.toFixed(4)} · ${t.end?"Closed at $"+t.exit+" · net P&amp;L $"+t.pnl.toFixed(4):"Open"} · fees $${t.fees}</label></p>`).join("")}
+  ${(report.updates||[]).map(t=>`<p><label><input type="checkbox" name="symbol" value="${esc("update:"+t.id)}"> <b>${esc(t.symbol)}</b> · ${t.added.length} new fills · ${t.end?"Closed":"Open · "+t.shares+" shares at $"+t.entry.toFixed(4)} · realized P&amp;L $${t.pnl.toFixed(4)}</label></p>`).join("")}
+  <p><label><input type="checkbox" name="confirm" value="yes" required> I verified the selected trades and fills against my account.</label></p>
   <button type="submit">Apply Sync</button> &nbsp; <a href="/journal/branden/settings">Cancel</a></form>`:
-  "<p>No eligible new trades. Only complete previews of new USD stock or ETF long trades can be applied.</p>";
+  "<p>No eligible trades or position updates. Check any fills marked for review.</p>";
   const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sync preview</title><script nonce="${nonce}">history.replaceState(null,"","/api/snaptrade/callback")</script>
 <style nonce="${nonce}">form{border-top:1px solid #ccd9c5;margin-top:24px}button{cursor:pointer;background:#38692e;color:white;padding:12px 22px;border:0;border-radius:6px;font-weight:bold}body{background:#faf9f2;color:#293727;font:16px/1.5 system-ui;margin:4%}a,strong{color:#38692e}h1{margin-bottom:0}section{overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:10px;border-bottom:1px solid #ccd9c5}th{background:#eaf1df}td:last-child{min-width:220px}</style>

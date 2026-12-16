@@ -177,7 +177,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
     "disconnect-error":"Disconnect failed. Check sync status and retry.",
     "sync-failed":"Sync could not be confirmed. Check your journal and run a fresh preview before retrying.",
     "undo-failed":"No unchanged batch could be undone. Check whether a trade was edited or removed.",
-    undone:"Removed the last unchanged SnapTrade import. Existing trades were preserved.",
+    undone:"Reversed the last unchanged SnapTrade batch.",
     "preview-failed": "Could not compare this account. Refresh accounts and confirm the link. No trades changed.",
     verified: "SnapTrade returned linked accounts. Connection test passed.",
     empty: "Authorization succeeded. Link an account in SnapTrade Personal and try again.",
@@ -224,9 +224,9 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
 
         </form>
         </div>
-        <p className="settings-support-copy">Preview covers the last 30 days. Daily sync runs at 11:15 UTC and adds eligible new trades after activation.</p>
+        <p className="settings-support-copy">Preview covers the last 30 days. Daily sync runs at 11:15 UTC and imports eligible fills after activation.</p>
         <details className="settings-details"><summary>Protected journal values</summary>
-          <p>Sync only adds new trades. Existing prices, stops, setups, notes and attachments remain yours. Differences below compare the first import with your current values.</p>
+          <p>Sync updates matched positions and keeps stops, setups, notes and attachments. Edited broker fields are flagged for review.</p>
           {r.overrides?.map((v,i)=><p key={i}>{v.symbol} · {v.field} · imported {v.broker} → journal {v.current_value}</p>)}
           {!r.overrides?.length && <p>No changes to imported prices, quantity or commission detected.</p>}
         </details>
@@ -235,9 +235,9 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
         {!r.history?.length && <p>No sync events yet.</p>}</details>
         <details className="settings-details">
           <summary>Manage connection</summary>
-          <p>Daily sync supports new USD stock and ETF long trades, up to 250 fills per check. Review activity on existing positions separately.</p>
+          <p>Daily sync supports USD stock and ETF long trades, up to 250 fills per check. Conflicting fills need review.</p>
           <div className="branden-settings-actions">
-        <form method="post" action="/api/snaptrade/apply" onSubmit={e=>{if(!window.confirm("Remove the latest unchanged SnapTrade batch from "+r.portfolio+"? This removes all trades added in that batch."))e.preventDefault()}}>
+        <form method="post" action="/api/snaptrade/apply" onSubmit={e=>{if(!window.confirm("Remove the latest unchanged SnapTrade batch from "+r.portfolio+"? This rolls back that batch when the affected trades have had no subsequent edits."))e.preventDefault()}}>
           <input type="hidden" name="undo" value={r.key}/>
           <input type="hidden" name="confirm" value="yes"/>
           <button type="submit" className="trade-muted-button">Undo last SnapTrade import</button>
@@ -262,7 +262,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
         </div>
       </div>}
       {message && <p role="status">{message}</p>}
-      {/^imported-\d+$/.test(result) && <p role="status">Added {result.slice(9)} new trades. Existing entries unchanged. Preview again to verify.</p>}
+      {/^imported-\d+$/.test(result) && <p role="status">Applied {result.slice(9)} trade changes. Preview again to verify.</p>}
       {/^transactions-[45][0-9]{2}$/.test(result) && <p role="status">Transaction lookup failed (HTTP {result.slice(-3)}). No changes made.</p>}
       {/^http-[45][0-9]{2}$/.test(result) && <p role="status">SnapTrade account lookup failed (HTTP {result.slice(5)}). Try again or report this status.</p>}
       {Object.hasOwn(messages, result) && <p role="status">{messages[result]}</p>}

@@ -1,3 +1,4 @@
+import type {PositionUpdate} from "./snaptrade-position";
 import {createHash,createHmac,randomUUID,timingSafeEqual} from "node:crypto";
 import type {Pool} from "pg";
 import type {TradeExecution} from "./types";
@@ -7,7 +8,11 @@ const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).d
 const round=(n:number)=>Number(n.toFixed(10));
 const norm=(s:string)=>s.trim().toUpperCase().replace(/^#/,"");
 export const journalQuery=`SELECT id,symbol,side,status,avg_entry,exit_price,entry_date::text,exit_date::text,
- executions,hidden,group_role,updated_at::text FROM trade_logs WHERE user_id='branden' AND portfolio_tag=$1 ORDER BY id`;
+ shares,commission,pnl,return_percent,executions,hidden,group_role,updated_at::text FROM trade_logs WHERE user_id='branden' AND portfolio_tag=$1 ORDER BY id`;
+
+export function activityId(key:string,row:Activity){
+  return hash([key,row.transaction_id||[norm(row.instrument?.symbol||""),row.date,row.type,Math.abs(Number(row.units)),Number(row.price)]]);
+}
 
 export function proposals(rows:Activity[],items:{status:string}[],journal:Journal[],key:string){
   const groups=new Map<string,number[]>();
@@ -31,7 +36,7 @@ export function proposals(rows:Activity[],items:{status:string}[],journal:Journa
       else {sold=round(sold+shares); proceeds+=shares*price;}
       if(sold>bought) return [];
       fees+=commission;
-      const id=hash([key,r.transaction_id||[symbol,r.date,r.type,shares,price]]);
+      const id=activityId(key,r);
       if(executions.some(e=>e.id===id)||journal.some(t=>t.executions?.some(e=>e.id===id)))return [];
       executions.push({id,type:buy?"ENTRY":"EXIT",side:"LONG",date,time:"",shares,price,commission,
         source:"snaptrade",sourceKey:"snaptrade:"+id,pnl:buy?0:round((price-cost/bought)*shares-commission-feesForEntry(executions)*shares/bought)});
@@ -44,14 +49,14 @@ export function proposals(rows:Activity[],items:{status:string}[],journal:Journa
   });
 }
 function feesForEntry(rows:TradeExecution[]){return rows.reduce((n,e)=>n+(e.type==="ENTRY"?e.commission:0),0)}
-type Plan={key:string;portfolio:string;version:string;trades:ReturnType<typeof proposals>;expires:number;batch:string};
+type Plan={key:string;portfolio:string;version:string;trades:ReturnType<typeof proposals>;updates?:PositionUpdate[];expires:number;batch:string};
 function signature(body:string){
   const secret=process.env.APP_SECRET;
   if(!secret)throw Error("No secret");
   return createHmac("sha256",secret).update("snaptrade-insert-v1:"+body).digest();
 }
-export function issue(key:string,portfolio:string,journal:Journal[],trades:Plan["trades"]){
-  const plan:Plan={key,portfolio,version:hash(journal),trades,expires:Date.now()+600000,batch:randomUUID()};
+export function issue(key:string,portfolio:string,journal:Journal[],trades:Plan["trades"],updates:PositionUpdate[]=[]){
+  const plan:Plan={key,portfolio,version:hash(journal),trades,updates,expires:Date.now()+600000,batch:randomUUID()};
   const body=Buffer.from(JSON.stringify(plan)).toString("base64url");
   return body+"."+signature(body).toString("base64url");
 }
@@ -67,7 +72,9 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
   const plan=undoKey?null:validate(ticket);
   const key=undoKey||plan!.key;
   const chosen=plan?.trades.filter(t=>selection.includes(t.symbol))||[];
-  if(plan && (!chosen.length||chosen.length!==selection.length))throw Error("Selection");
+  const updates=plan?.updates?.filter(t=>selection.includes("update:"+t.id))||[];
+  const selected=chosen.length+updates.length;
+  if(plan && (!selected||selected!==selection.length))throw Error("Selection");
   const client=await db.connect();
   try{
     await client.query("BEGIN");
@@ -81,10 +88,22 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
     await client.query("LOCK TABLE trade_logs IN SHARE ROW EXCLUSIVE MODE");
     if(generation && !(await client.query("SELECT 1 FROM snaptrade_schedule WHERE fingerprint=$1 AND generation=$2 AND enabled FOR UPDATE",[key,generation])).rows.length)throw Error("Disabled");
     if(!plan){
-      const batch=(await client.query("SELECT batch,inserted FROM snaptrade_journal_batches WHERE fingerprint=$1 AND portfolio=$2 AND NOT undone ORDER BY created DESC LIMIT 1 FOR UPDATE",[key,portfolio])).rows[0];
+      const batch=(await client.query("SELECT batch,inserted,before_rows FROM snaptrade_journal_batches WHERE fingerprint=$1 AND portfolio=$2 AND NOT undone ORDER BY created DESC LIMIT 1 FOR UPDATE",[key,portfolio])).rows[0];
       if(!batch)throw Error("No batch");
       for(const row of batch.inserted){
-        const deleted=await client.query(`DELETE FROM trade_logs t WHERE id=$1 AND user_id='branden' AND portfolio_tag=$2 AND import_source='snaptrade' AND to_jsonb(t)=$3::jsonb`,[row.id,portfolio,JSON.stringify(row)]);
+        const original=batch.before_rows?.find((before:{id:string})=>before.id===row.id);
+        if(original){
+          const restored=await client.query(`UPDATE trade_logs t SET
+            status=b.status, exit_date=b.exit_date, close_time=b.close_time, avg_entry=b.avg_entry, exit_price=b.exit_price,
+            shares=b.shares,commission=b.commission,pnl=b.pnl,r_multiple=b.r_multiple,return_percent=b.return_percent,
+            days_in_trade=b.days_in_trade,executions=b.executions,updated_at=now()
+            FROM jsonb_populate_record(NULL::trade_logs,$3::jsonb) b
+            WHERE t.id=$1 AND t.user_id='branden' AND t.portfolio_tag=$2 AND to_jsonb(t)-'updated_at'=$4::jsonb-'updated_at'`,
+            [row.id,portfolio,JSON.stringify(original),JSON.stringify(row)]);
+          if(restored.rowCount!==1)throw Error("Edited");
+          continue;
+        }
+        const deleted=await client.query(`DELETE FROM trade_logs t WHERE id=$1 AND user_id='branden' AND portfolio_tag=$2 AND import_source='snaptrade' AND to_jsonb(t)-'updated_at'=$3::jsonb-'updated_at'`,[row.id,portfolio,JSON.stringify(row)]);
         if(deleted.rowCount!==1)throw Error("Edited");
       }
       await client.query("UPDATE snaptrade_journal_batches SET undone=true WHERE batch=$1",[batch.batch]);
@@ -98,7 +117,18 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
         CROSS JOIN LATERAL jsonb_array_elements(x->'executions') e
         WHERE b.fingerprint=$1 AND NOT b.undone`,[key]);
       if(chosen.some(t=>previous.rows.some(r=>(r.symbol===t.symbol && r.day===t.start)||t.executions.some(e=>e.id===r.fill))))throw Error("Previously imported");
+      if(updates.some(t=>t.added.some(e=>previous.rows.some(r=>r.fill===e.id))))throw Error("Previously imported");
       const ids:string[]=[];
+      for(const t of updates){
+        const result=await client.query(`UPDATE trade_logs SET
+          status=$3,exit_date=$4,avg_entry=$5,exit_price=$6,shares=$7,commission=$8,pnl=$9,return_percent=$10,
+          r_multiple=CASE WHEN risk>0 THEN $9::numeric/risk ELSE 0 END,
+          days_in_trade=GREATEST(0,($11::date-entry_date::date)),executions=$12::jsonb,updated_at=now()
+          WHERE id=$1 AND user_id='branden' AND portfolio_tag=$2 AND import_source='snaptrade' AND status='OPEN'`,
+          [t.id,portfolio,t.status,t.end,t.entry,t.exit,t.shares,t.fees,t.pnl,t.percent,t.end||new Date().toISOString().slice(0,10),JSON.stringify(t.executions)]);
+        if(result.rowCount!==1)throw Error("Position changed");
+        ids.push(t.id);
+      }
       for(const t of chosen){
         const id=randomUUID(); ids.push(id);
         await client.query(`INSERT INTO trade_logs(id,user_id,portfolio_tag,import_source,import_row_key,symbol,side,status,entry_date,exit_date,
@@ -110,7 +140,7 @@ export async function apply(db:Pool,ticket:string,selection:string[],undoKey?:st
       await client.query("UPDATE snaptrade_journal_batches SET inserted=(SELECT jsonb_agg(to_jsonb(t)) FROM trade_logs t WHERE id=ANY($1::text[])) WHERE batch=$2",[ids,plan.batch]);
     }
     await client.query("COMMIT");
-    return chosen.length;
+    return selected;
   }catch(error){await client.query("ROLLBACK");throw error}
   finally{client.release()}
 }
