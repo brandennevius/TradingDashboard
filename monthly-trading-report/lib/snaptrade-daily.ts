@@ -104,14 +104,17 @@ export async function sync(db:Pool,key:string,request=fetch){
     if(Number(report.total)!==report.items.length)throw Error("Incomplete");
     const today=new Date().toISOString().slice(0,10);
     // Avoid partial current-day activity, pre-enrollment backfills and replaying undone trades.
-    const past=(await db.query("SELECT to_regclass('snaptrade_journal_batches') AS tbl")).rows[0].tbl ? (await db.query(`SELECT DISTINCT x->>'symbol' AS symbol,x->>'entry_date' AS day
+    const past=(await db.query("SELECT to_regclass('snaptrade_journal_batches') AS tbl")).rows[0].tbl ? (await db.query(`SELECT x->>'symbol' AS symbol,x->>'entry_date' AS day, x->'executions' AS fills, b.undone
       FROM snaptrade_journal_batches b CROSS JOIN LATERAL jsonb_array_elements(b.inserted) x
       WHERE b.fingerprint=$1`,[key])).rows : [];
     const eligible=report.trades.filter(t=>t.start>grant.started && t.start>=report.start && t.executions.every(e=>e.date<today)
       && !past.some(r=>r.symbol===t.symbol && r.day===t.start));
-    if(eligible.length)await apply(db,report.ticket,eligible.map(t=>t.symbol),undefined,grant.generation);
-    const review=report.items.filter(i=>i.status!=="Likely match"&&!eligible.some(t=>t.symbol===i.symbol));
-    await event(db,key,"Sync",eligible.length+" new trades · "+review.length+" fills for review"+
+    const updates=report.updates.filter(t=>t.added.every(e=>e.date>grant.started && e.date<today
+      && !past.some(r=>r.undone && r.fills.some((fill:{id:string})=>fill.id===e.id))));
+    const selection=[...eligible.map(t=>t.symbol),...updates.map(t=>"update:"+t.id)];
+    if(selection.length)await apply(db,report.ticket,selection,undefined,grant.generation);
+    const review=report.items.filter(i=>i.status!=="Likely match"&&!eligible.some(t=>t.symbol===i.symbol)&&!updates.some(t=>t.symbol===i.symbol && t.added.some(e=>e.date===i.day && e.shares===i.qty && e.price===Number(i.price))));
+    await event(db,key,"Sync",eligible.length+" new trades · "+updates.length+" positions updated · "+review.length+" fills for review"+
       (review.length?" ("+[...new Set(review.map(i=>i.symbol))].slice(0,12).join(", ")+")":""));
     return true;
   }catch(e){

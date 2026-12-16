@@ -25,10 +25,19 @@ async function handle(req:NextRequest){
         const recent=batches?(await db.query(`SELECT created,undone, array(
             SELECT (t->>'symbol') || ' ' || (e->>'type') || ' ' || (e->>'shares') || ' @ ' || (e->>'price') || ' (' || (e->>'date') || ')'
             FROM jsonb_array_elements(inserted) t CROSS JOIN LATERAL jsonb_array_elements(t->'executions') e
+            WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(before_rows) prior
+              CROSS JOIN LATERAL jsonb_array_elements(prior->'executions') old_fill
+              WHERE prior->>'id'=t->>'id' AND old_fill->>'id'=e->>'id')
           ) AS fills FROM snaptrade_journal_batches WHERE fingerprint=$1 AND portfolio=$2 ORDER BY created DESC LIMIT 20`,[row.key,row.portfolio])).rows:[];
         if(batches){
-          const protectedRows=await db.query(`SELECT original->>'symbol' AS symbol, edits.field, edits.broker, edits.current_value
-            FROM snaptrade_journal_batches b CROSS JOIN LATERAL jsonb_array_elements(b.inserted) original
+          const protectedRows=await db.query(`WITH latest AS (
+              SELECT DISTINCT ON (original->>'id') original
+              FROM snaptrade_journal_batches b CROSS JOIN LATERAL jsonb_array_elements(b.inserted) original
+              WHERE b.fingerprint=$1 AND b.portfolio=$2 AND NOT b.undone
+              ORDER BY original->>'id', b.created DESC, b.batch DESC
+            )
+            SELECT original->>'symbol' AS symbol, edits.field, edits.broker, edits.current_value
+            FROM latest
             JOIN trade_logs j ON j.id=original->>'id'
             CROSS JOIN LATERAL (VALUES
               ('Entry',original->>'avg_entry',j.avg_entry::text),
@@ -36,7 +45,7 @@ async function handle(req:NextRequest){
               ('Quantity',original->>'shares',j.shares::text),
               ('Commission',original->>'commission',j.commission::text)
             ) edits(field,broker,current_value)
-            WHERE b.fingerprint=$1 AND b.portfolio=$2 AND NOT b.undone AND j.user_id='branden' AND j.portfolio_tag=$2
+            WHERE j.user_id='branden' AND j.portfolio_tag=$2
               AND edits.broker::numeric IS DISTINCT FROM edits.current_value::numeric LIMIT 50`,[row.key,row.portfolio]);
           row.overrides=protectedRows.rows;
         }
