@@ -107,15 +107,7 @@ function estimateRvf(candles: Candle[], spyCandles: Candle[]) {
 }
 
 function pickPortfolioMeta(portfolioMeta: Record<string, PortfolioMeta> | undefined, activePortfolio: string) {
-  if (!portfolioMeta) return undefined;
-  if (activePortfolio && portfolioMeta[activePortfolio]) return portfolioMeta[activePortfolio];
-  return Object.values(portfolioMeta)
-    .filter((meta) => Number(meta.currentEquity) > 0)
-    .sort((a, b) => {
-      const bTime = Date.parse(b.equityUpdatedAt || b.equityStatementDate || "");
-      const aTime = Date.parse(a.equityUpdatedAt || a.equityStatementDate || "");
-      return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
-    })[0];
+  return activePortfolio ? portfolioMeta?.[activePortfolio] : undefined;
 }
 
 async function fetchCandles(symbol: string) {

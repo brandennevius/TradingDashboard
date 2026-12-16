@@ -1,4 +1,5 @@
 "use client";
+import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -26,6 +27,7 @@ export default function BrandenRprpPage() {
   const [trades, setTrades] = useState<TradeLogEntry[]>([]);
   const [portfolioMeta, setPortfolioMeta] = useState<Record<string, PortfolioMeta>>({});
   const [activePortfolio, setActivePortfolio, initializePortfolio] = usePortfolioSelection("");
+  const brokerData = useExposure(activePortfolio);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -76,7 +78,11 @@ export default function BrandenRprpPage() {
     <div className="branden-journal-content">
         {error ? <p className="status error">{error}</p> : null}
         {isLoading ? <p className="status">Loading RPRP portfolio data...</p> : null}
-        {!isLoading && !error ? <RprpSizer trades={brandenTrades} activePortfolio={activePortfolio} portfolioMeta={portfolioMeta} /> : null}
+        <BrokerExposure data={brokerData} />
+        {brokerData.rows.length > 0 && <p>{activePortfolio && brokerData.total.sizing
+          ? "RPRP uses SnapTrade equity from the last 24 hours. A manual entry overrides it."
+          : "Select a linked portfolio with recent USD equity for SnapTrade sizing. Check the fallback equity below."}</p>}
+        {!isLoading && !error ? <RprpSizer key={activePortfolio} trades={brandenTrades} activePortfolio={activePortfolio} portfolioMeta={activePortfolio && brokerData.total.sizing ? { [activePortfolio]: { currentEquity: brokerData.total.sizing } } : portfolioMeta} /> : null}
       </div>
   );
 }

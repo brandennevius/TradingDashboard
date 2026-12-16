@@ -55,7 +55,7 @@ async function exchange(refresh:string,revoke:boolean,request:typeof fetch){
   });
 }
 // Serialize rotation and revocation across serverless workers, committing the new pair before use.
-async function access(db:Pool,key:string,revoke:boolean,request:typeof fetch){
+export async function access(db:Pool,key:string,revoke:boolean,request:typeof fetch){
   const c=await db.connect();
   try{
     await c.query("BEGIN");
