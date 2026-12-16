@@ -1,4 +1,5 @@
 "use client";
+import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import "./settings.css";
 
@@ -282,6 +283,7 @@ export default function BrandenSettingsPage() {
     isMtdEmailConfigured
   } = useBrandenSnapshotActions();
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const brokerData = useExposure();
   const [user, setUser] = useState<TraderUser | null>(null);
   const [portfolios, setPortfolios] = useState<string[]>([]);
   const [defaultPortfolio, setDefaultPortfolio] = useState("");
@@ -536,6 +538,7 @@ export default function BrandenSettingsPage() {
         {!isLoading && !error ? (
           <section className="column-settings-panel">
             {!canEdit && user ? <p className="muted">Read-only access. Settings cannot be changed.</p> : null}
+            {(canEdit || process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1") && <BrokerExposure data={brokerData} health />}
             <div className="branden-settings-grid settings-overview">
               {canEdit && <SnapTradeCheck portfolios={portfolios} />}
               <div className="settings-utilities">
