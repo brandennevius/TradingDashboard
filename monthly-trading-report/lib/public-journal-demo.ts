@@ -10,18 +10,47 @@ import type { TradeExecution, TradeLogEntry } from "./types";
 
 const marketDate = "2026-12-11";
 const marketClose = new Date(marketDate + "T22:00:00Z");
+const priceHistoryStart = "2025-10-01";
+const firstPriceDay = Date.parse(priceHistoryStart) / 86400000;
+
+function seededUnit(seed: number) {
+  let value = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
+  value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967296;
+}
+
+function symbolSeed(symbol: string) {
+  return [...symbol].reduce((hash, char) => Math.imul(hash, 31) + char.charCodeAt(0), 0) | 0;
+}
+
+function priceWalk(symbol: string, dailyVolatility: number) {
+  const end = Math.floor(marketClose.getTime() / 86400000);
+  const values = new Map<number, number>();
+  const seed = symbolSeed(symbol);
+  let cumulative = 0;
+  for (let day = firstPriceDay; day <= end; day += 1) {
+    const weekSeed = Math.floor(day / 7) + seed;
+    const monthSeed = Math.floor(day / 31) + seed;
+    const drift = (seededUnit(monthSeed) - 0.44) * dailyVolatility * 0.65;
+    const volatility = dailyVolatility * (0.5 + seededUnit(weekSeed * 211));
+    const surprise = seededUnit(seed + day * 97) + seededUnit(seed + day * 127) - 1;
+    cumulative += drift + volatility * surprise;
+    values.set(day, cumulative);
+  }
+  return (day: number) => values.get(day) ?? 0;
+}
+
 const marketBases = {
   SPY: 645, QQQ: 570, IWM: 230, NVDA: 180, MSFT: 480, META: 620, AMZN: 225,
   GOOGL: 285, AVGO: 345, TSLA: 420, AMD: 220, PLTR: 170, CRWD: 460, COIN: 265, APP: 670
 };
-const marketSeries: Record<string, Candle[]> = Object.fromEntries(Object.entries(marketBases).map(([symbol, base], idx) => {
+const marketSeries: Record<string, Candle[]> = Object.fromEntries(Object.entries(marketBases).map(([symbol, base]) => {
   const candles: Candle[] = [];
-  for (let day = new Date("2025-10-01T00:00:00Z"); day <= marketClose; day.setUTCDate(day.getUTCDate() + 1)) {
+  const walk = priceWalk(symbol, 0.019);
+  for (let day = new Date(priceHistoryStart + "T00:00:00Z"); day <= marketClose; day.setUTCDate(day.getUTCDate() + 1)) {
     if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
     const time = day.toISOString().slice(0, 10);
-    const length = candles.length;
-    const drift = [0.00055, 0.00084, 0.0004, -0.00036][idx % 4];
-    const close = Number((base * (0.85 + drift * length + Math.sin(length / 11 + idx) * 0.025)).toFixed(2));
+    const close = Number((base * Math.exp(walk(day.getTime() / 86400000))).toFixed(2));
     const open = candles.at(-1)?.close ?? close;
     candles.push({ time, open, close, high: Math.max(open, close) * 1.003, low: Math.min(open, close) * 0.997 });
   }
@@ -148,9 +177,10 @@ function demoDailyCandles(symbol: string, stage: Stage): Candle[] {
     day: Date.parse(date) / 86400000, price: prices.reduce((sum, price) => sum + price, 0) / prices.length
   })).sort((a, b) => a.day - b.day);
 
-  const salt = [...normalized].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+  const salt = symbolSeed(normalized);
+  const walk = priceWalk(normalized, 0.027);
   const anchorPrice = anchors[0]?.price ?? 100;
-  const firstDate = new Date("2025-10-01T00:00:00Z");
+  const firstDate = new Date(priceHistoryStart + "T00:00:00Z");
   const candles: Candle[] = [];
   for (let date = firstDate; date <= marketClose; date.setUTCDate(date.getUTCDate() + 1)) {
     const time = date.toISOString().slice(0, 10);
@@ -164,13 +194,17 @@ function demoDailyCandles(symbol: string, stage: Stage): Candle[] {
     const base = left && right
       ? left.price * (right.price / left.price) ** fraction
       : (left?.price ?? right?.price ?? anchorPrice);
-    const distance = Math.min(Math.abs(day - (left?.day ?? Infinity)), Math.abs(day - (right?.day ?? Infinity)));
-    const noise = 0.016 * Math.min(distance / 5, 1) * Math.sin((day + salt) / 3.4);
-    const close = Number((base * (1 + noise)).toFixed(2));
+    // Remove the accumulated movement at each known fill so the sample path meets every price anchor.
+    const baseline = left && right
+      ? walk(left.day) + (walk(right.day) - walk(left.day)) * fraction
+      : walk(left?.day ?? right?.day ?? firstPriceDay);
+    const close = Number((base * Math.exp(walk(day) - baseline)).toFixed(2));
     const previousClose = candles.at(-1)?.close ?? close;
-    const open = Number((previousClose * (1 + Math.sin(day + salt) * 0.002)).toFixed(2));
-    candles.push({ time, open, close, high: Math.max(open, close, ...prices) * 1.005,
-      low: Math.min(open, close, ...prices) * 0.995, volume: 1200000 + (day * 33017 + salt * 8311) % 700000 });
+    const open = Number((previousClose * (1 + (seededUnit(day * 47 + salt) - 0.5) * 0.009)).toFixed(2));
+    const upperWick = 1 + seededUnit(day * 39 + salt) * 0.009;
+    const lowerWick = 1 - seededUnit(day * 53 + salt) * 0.009;
+    candles.push({ time, open, close, high: Math.max(open, close, ...prices) * upperWick,
+      low: Math.min(open, close, ...prices) * lowerWick, volume: Math.round(1200000 + seededUnit(day * 31 + salt) * 700000) });
   }
   return candles;
 }
@@ -197,8 +231,12 @@ function intradayCandles(days: Candle[]) {
     const zone = newYorkClock.formatToParts(noon).find(part => part.type === "timeZoneName")?.value;
     const utcHour = zone === "GMT-4" ? 13 : 14;
     const opening = Date.parse(day.time + `T${utcHour}:30:00Z`);
-    const closes = [day.open, day.low, (day.low + day.open) / 2, (day.open + day.close) / 2,
-      day.high, (day.high + day.close) / 2, day.close];
+    const seed = Math.floor(opening / 86400000);
+    const middle = day.low + (day.high - day.low) * seededUnit(seed * 101);
+    const extremes = seededUnit(seed) < 0.5 ? [day.low, day.high] : [day.high, day.low];
+    const closes = [day.open, (day.open + middle) / 2, middle, middle, middle, (middle + day.close) / 2, day.close];
+    closes[1 + Math.floor(seededUnit(seed * 19) * 2)] = extremes[0];
+    closes[4 + Math.floor(seededUnit(seed * 23) * 2)] = extremes[1];
     return closes.map((close, index): Candle => {
       const open = closes[index - 1] ?? day.open;
       return { time: new Date(opening + index * 3600000).toISOString(), open, close,

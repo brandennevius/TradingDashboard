@@ -164,7 +164,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
       timeScale: {
         borderColor: "rgba(47, 53, 45, 0.14)",
         timeVisible: timeframe === "1h" || timeframe === "4h",
-        ...(demo && { rightOffset: 3, fixLeftEdge: true, fixRightEdge: true })
+        ...(demo && { rightOffset: 6, fixLeftEdge: false, fixRightEdge: false })
       }
     });
     const series = chart.addSeries(CandlestickSeries, {
@@ -225,10 +225,14 @@ export default function TradePriceChart(props: TradePriceChartProps) {
     createSeriesMarkers(series, markers);
     const scale = chart.timeScale();
     if (demo && candles.length > 70) {
-      const entry = markers.find(marker => marker.time === tradePeriodCandleTime(props.entryDate, candleTimes, timeframe));
-      const entryIndex = entry ? candles.findIndex(candle => candle.time === entry.time) : -1;
-      const end = Math.min(candles.length - 1, entryIndex >= 0 ? Math.max(entryIndex + 20, 69) : candles.length - 1);
-      scale.setVisibleLogicalRange({ from: end - 69, to: end + 3 });
+      const entryTime = tradePeriodCandleTime(props.entryDate, candleTimes, timeframe);
+      const exitTime = tradePeriodCandleTime(props.exitDate, candleTimes, timeframe);
+      const entryIndex = candles.findIndex(candle => candle.time === entryTime);
+      const exitIndex = candles.findIndex(candle => candle.time === exitTime);
+      const recentTrade = entryIndex >= 0;
+      const end = Math.min(candles.length - 1, recentTrade ? Math.max(entryIndex + 18, exitIndex + 10, 58) : candles.length - 1);
+      const start = recentTrade ? Math.min(entryIndex - 12, end - 58) : end - 58;
+      scale.setVisibleLogicalRange({ from: Math.max(0, start), to: end + 6 });
     } else {
       scale.fitContent();
     }
