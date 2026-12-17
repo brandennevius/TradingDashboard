@@ -12,8 +12,20 @@ const colors=["#4f7045","#8c6a4a","#6d8f9b","#b29958","#9a7090","#8caa73","#ad75
 const money=(n:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(n);
 export default function PositionSizeChart({trades,portfolio,startDate,endDate,suggestedBudget,equityHistory=noEquity,equityPortfolios=noPortfolios,equityError=""}: {trades:TradeLogEntry[];portfolio:string;startDate:string;endDate:string;suggestedBudget?:number;equityHistory?:AccountEquitySnapshot[];equityPortfolios?:string[];equityError?:string}) {
   const key=`position-size-budget:${portfolio || "all"}`;
-  const [budgetText,setBudgetText]=useState(()=>{try{return localStorage.getItem(key) ?? (suggestedBudget && suggestedBudget>0 ? String(suggestedBudget):"");}catch{return "";}});
-  const budget=Number(budgetText);
+  const [budgetText, setBudgetText] = useState(() => {
+    try { return localStorage.getItem(key) ?? ""; }
+    catch { return ""; }
+  });
+  const isAutomatic = budgetText.trim() === "";
+  const budget = isAutomatic ? suggestedBudget ?? 0 : Number(budgetText);
+
+  function updateBudget(value: string) {
+    setBudgetText(value);
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch { /* Optional browser preference. */ }
+  }
   const data=useMemo(()=>buildPositionSizeHistory(trades.filter(t=>!portfolio || t.portfolioTag===portfolio),startDate,endDate,budget),[trades,portfolio,startDate,endDate,budget]);
   const equity = useMemo(() => buildAccountEquityHistory(equityHistory, equityPortfolios, portfolio, startDate, endDate), [equityHistory, equityPortfolios, portfolio, startDate, endDate]);
   const chartPoints = useMemo(() => {
@@ -23,7 +35,11 @@ export default function PositionSizeChart({trades,portfolio,startDate,endDate,su
   const latest=data.points.at(-1), peak=data.points.reduce((max,p)=>Math.max(max,Number(p.total)),0);
   return <article className="trade-chart-panel top-chart position-size-panel">
     <div className="trade-chart-heading"><div><p className="eyebrow">Position sizing</p><h3>Position size / drawdown</h3><p className="position-size-description">{portfolio || "All portfolios"} · Remaining shares at entry cost, stacked by trade. One drawdown amount applies to the entire date range.</p></div>
-      <label className="position-size-budget">Drawdown budget ($)<input type="number" min="0.01" step="any" placeholder="e.g. 15000" value={budgetText} onChange={e=>{setBudgetText(e.target.value);try{localStorage.setItem(key,e.target.value);}catch{/* Optional browser preference. */}}}/></label>
+      <label className="position-size-budget">
+        Drawdown budget ($)
+        <input type="number" min="0.01" step="any" placeholder={suggestedBudget?.toFixed(2) ?? "Enter amount"} value={budgetText} onChange={event => updateBudget(event.target.value)} />
+        <small>{isAutomatic && suggestedBudget ? "Automatic · 10% of portfolio equity" : !isAutomatic ? "Clear to use the automatic budget." : "Equity unavailable for this selection."}</small>
+      </label>
     </div>
     {budget>0 && Number.isFinite(budget) ? <>
       <div className="position-size-summary"><span>At range end <strong>{Number(latest?.total || 0).toFixed(2)}%</strong></span><span>Position value <strong>{money(Number(latest?.dollars || 0))}</strong></span><span>Peak exposure <strong>{peak.toFixed(2)}%</strong></span></div>
@@ -51,7 +67,7 @@ export default function PositionSizeChart({trades,portfolio,startDate,endDate,su
       </ComposedChart></ResponsiveContainer>:<p className="status">No positions held during this date range.</p>}
       <div className="position-size-legend">{equity.length > 0 ? <span><i style={{background:"#111111",height:3}}/>Account equity ($, right axis)</span> : null}{data.series.map((s,i)=><span key={s.key}><i style={{background:colors[i%colors.length]}}/>{s.label}</span>)}</div>
       <p className="position-size-description">{equityError || (equity.length ? "Black line: recorded account equity; connects available statement dates. Hover a recorded date for its dollar value." : portfolio ? "No recorded account equity for this portfolio in the selected period." : "No complete same-date account equity for all portfolios in this period. Select a portfolio to see its available history.")}</p>
-      <small>Gross position exposure, including shorts. Excludes commissions and price changes; this is not potential loss at your stops. Budget is remembered in this browser.</small>
+      <small>Gross position exposure, including shorts. Excludes commissions and price changes; this is not potential loss at your stops. Manual budgets are remembered in this browser.</small>
     </>:<p className="status">Enter your drawdown budget to plot position sizes. For example, $1,500 held against $15,000 is 10%.</p>}
   </article>;
 }
