@@ -87,6 +87,8 @@ function buildMarkers(props: TradePriceChartProps, candleTimes: Time[], timefram
 export default function TradePriceChart(props: TradePriceChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null);
+  const inlineChartRef = useRef<IChartApi | null>(null);
+  const fullscreenChartRef = useRef<IChartApi | null>(null);
   const demo = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
   const [candles, setCandles] = useState<Candle[]>([]);
   const [error, setError] = useState("");
@@ -245,8 +247,10 @@ export default function TradePriceChart(props: TradePriceChartProps) {
     }
 
     const chart = renderChart(containerRef.current, 420);
+    inlineChartRef.current = chart;
 
     return () => {
+      inlineChartRef.current = null;
       chart?.remove();
     };
   }, [candles, markers, props.avgEntry, props.exitPrice, props.stopPrice, props.takeProfitPrice, timeframe]);
@@ -257,11 +261,28 @@ export default function TradePriceChart(props: TradePriceChartProps) {
     }
 
     const chart = renderChart(fullscreenContainerRef.current, Math.max(520, Math.floor(window.innerHeight * 0.72)));
+    fullscreenChartRef.current = chart;
 
     return () => {
+      fullscreenChartRef.current = null;
       chart?.remove();
     };
   }, [isFullscreen, candles, markers, props.avgEntry, props.exitPrice, props.stopPrice, props.takeProfitPrice, timeframe]);
+
+  function panChart(direction: -1 | 1) {
+    const scale = (isFullscreen ? fullscreenChartRef : inlineChartRef).current?.timeScale();
+    const range = scale?.getVisibleLogicalRange();
+    if (!scale || !range) return;
+    const bars = Math.max(3, Math.round((range.to - range.from) / 5));
+    scale.scrollToPosition(scale.scrollPosition() + bars * direction, false);
+  }
+
+  function panControls() {
+    return demo && candles.length > 0 ? <>
+      <button type="button" onClick={() => panChart(-1)} aria-label="Pan chart earlier" title="Pan chart earlier">‹</button>
+      <button type="button" onClick={() => panChart(1)} aria-label="Pan chart later" title="Pan chart later">›</button>
+    </> : null;
+  }
 
   function drawingPointFromEvent(event: MouseEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -375,6 +396,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
           <button type="button" onClick={() => setDrawings([])}>
             Clear
           </button>
+          {panControls()}
           <button className="trade-muted-button chart-maximize-button" type="button" onClick={() => setIsFullscreen(true)}>
             Maximize
           </button>
@@ -415,6 +437,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
                   <button type="button" onClick={() => setDrawings([])}>
                     Clear
                   </button>
+                  {panControls()}
                 </div>
                 <button className="trade-muted-button" type="button" onClick={() => setIsFullscreen(false)}>
                   Close
