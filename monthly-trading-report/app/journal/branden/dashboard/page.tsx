@@ -9,7 +9,7 @@ import { usePortfolioSelection } from "@/lib/portfolio-selection";
 import dynamic from "next/dynamic";
 import PositionSizeChart from "@/app/components/PositionSizeChart";
 import type { AccountEquitySnapshot } from "@/lib/account-equity-history";
-import { ACCOUNT_LOSS_THRESHOLD_DOLLARS } from "@/lib/portfolio-exposure";
+import { defaultDrawdownBudget } from "@/lib/drawdown-budget";
 import { useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -409,7 +409,7 @@ export default function BrandenDashboardPage() {
         {!isLoading ? (
           <>
             <div className="trade-chart-rows">
-              <PositionSizeChart key={activePortfolio} equityHistory={equityHistory} equityPortfolios={equityPortfolios} equityError={equityError} trades={visibleTrades} portfolio={activePortfolio} startDate={startDate} endDate={endDate} suggestedBudget={demo ? 50000 : activePortfolio === "CF_Statement" && portfolioMeta[activePortfolio]?.currentEquity ? Math.max(0, portfolioMeta[activePortfolio].currentEquity! - ACCOUNT_LOSS_THRESHOLD_DOLLARS) : undefined} />
+              <PositionSizeChart key={activePortfolio} equityHistory={equityHistory} equityPortfolios={equityPortfolios} equityError={equityError} trades={visibleTrades} portfolio={activePortfolio} startDate={startDate} endDate={endDate} suggestedBudget={defaultDrawdownBudget(activePortfolio, equityPortfolios, brokerData.rows, portfolioMeta, equityHistory)} />
 
               <div className="trade-chart-row trade-chart-row-two">
                 <article className="trade-chart-panel top-chart">
