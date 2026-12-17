@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
 import { applyDemoTradeEdits, demoTradeEditsCookie, readDemoTradeEdits, saveDemoTradeEdits } from "@/lib/demo-trade-edits";
 import { marketTimeframe } from "@/lib/market-data";
+import { summarizeMarketContext } from "@/lib/trade-market-context";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
 import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
 
@@ -95,7 +96,9 @@ export async function GET(request: NextRequest, context: Context) {
     }
     case "journal/branden/market-context": {
       const id = request.nextUrl.searchParams.get("tradeId");
-      if (!id) return respond({ contexts: {} });
+      if (!id) return respond({
+        contexts: Object.fromEntries(journal().trades.map(trade => [trade.id, summarizeMarketContext(demoMarketContext(trade))]))
+      });
       const trade = journal().trades.find(trade => trade.id === id);
       return trade ? respond({ context: demoMarketContext(trade), warning: "Market history uses sample data." })
         : respond({ error: "Trade not found." }, 404);

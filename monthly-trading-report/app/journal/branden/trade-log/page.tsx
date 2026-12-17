@@ -1,6 +1,7 @@
 "use client";
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
+import "./trade-log.css";
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -535,6 +536,7 @@ export default function BrandenTradeLogPage() {
   }, [activePortfolio, endDate, filters, sort, startDate, symbolSearch]);
 
   const canEditBrandenJournal = user?.id === "branden" && !user.readOnly;
+  const isPublicDemo = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
   const activeColumnScope = activePortfolio || "__all__";
   const activeColumns = useMemo(
     () => normalizeColumns(columnPreferences[activeColumnScope] || columnPreferences.__all__ || defaultColumns),
@@ -1161,77 +1163,66 @@ export default function BrandenTradeLogPage() {
     }
   }
 
+  const activeMarketFilters = (["marketEntry", "marketEndpoint", "marketTransition"] as const)
+    .filter(key => filters[key]?.length).length;
+
   return (
     <div className="branden-journal-content trade-log-page">
         <header className="branden-route-header">
           <div>
             <p className="eyebrow">Branden journal</p>
             <h1>Trade Log</h1>
-            <span>{filteredTrades.length} visible rows</span>
           </div>
         </header>
 
-        <section className="branden-route-toolbar">
-          <label>
-            Start date
-            <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-          </label>
-          <label>
-            End date
-            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-          </label>
-          <div className="trade-date-quick-filters">
-            <button
-              className="trade-muted-button"
-              type="button"
-              onClick={() => {
-                setStartDate(daysAgoDate(6));
-                setEndDate(localDate());
-              }}
-            >
-              Last 7 days
-            </button>
-            <button
-              className="trade-muted-button"
-              type="button"
-              onClick={() => {
-                setStartDate(daysAgoDate(29));
-                setEndDate(localDate());
-              }}
-            >
-              Last 30 days
-            </button>
-            <button
-              className="trade-muted-button"
-              type="button"
-              onClick={() => {
-                setStartDate(monthStartDate());
-                setEndDate(localDate());
-              }}
-            >
-              Month to date
-            </button>
-            <button
-              className="trade-muted-button"
-              type="button"
-              onClick={() => {
-                setStartDate(yearStartDate());
-                setEndDate(localDate());
-              }}
-            >
-              Year to date
-            </button>
+        <section className="trade-log-filters" aria-label="Trade filters">
+          <div className="trade-log-filter-row">
+            <label>
+              <span>Start date</span>
+              <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+            </label>
+            <label>
+              <span>End date</span>
+              <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+            </label>
+            <div className="trade-log-date-presets" aria-label="Date presets">
+              {([
+                ["Last 7 days", () => daysAgoDate(6)],
+                ["Last 30 days", () => daysAgoDate(29)],
+                ["Month to date", monthStartDate],
+                ["Year to date", yearStartDate]
+              ] as const).map(([label, from]) => (
+                <button
+                  key={label}
+                  className="trade-muted-button"
+                  type="button"
+                  aria-pressed={startDate === from() && endDate === localDate()}
+                  onClick={() => {
+                    setStartDate(from());
+                    setEndDate(localDate());
+                  }}
+                >{label}</button>
+              ))}
+            </div>
           </div>
-          {user ? <span>Signed in as {user.name}</span> : null}
-        </section>
 
-        <section className="market-context-filters" aria-label="Market context filters">
-          {([["marketEntry", "Market at entry"], ["marketEndpoint", "Market current / at exit"], ["marketTransition", "Market transition"]] as const).map(([key, label]) => <label key={key}>{label}
-            <select value={filters[key]?.[0] || ""} disabled={marketLoading} onChange={(e) => setFilters((current) => ({ ...current, [key]: e.target.value ? [e.target.value] : null }))}>
-              <option value="">All</option>{filterOptions[key].map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>)}
-          <small>Session-close context. Filtered stats update with the selection.</small>
+          <details className="trade-log-market-filters">
+            <summary>
+              Market filters
+              {activeMarketFilters > 0 && <span> · {activeMarketFilters} active</span>}
+            </summary>
+            <div className="trade-log-filter-row" aria-label="Market context filters">
+              {([["marketEntry", "Market at entry"], ["marketEndpoint", "Market current / at exit"], ["marketTransition", "Market transition"]] as const).map(([key, label]) => (
+                <label key={key}>
+                  <span>{label}</span>
+                  <select value={filters[key]?.[0] || ""} disabled={marketLoading} onChange={event => setFilters(current => ({ ...current, [key]: event.target.value ? [event.target.value] : null }))}>
+                    <option value="">All</option>
+                    {filterOptions[key].map(option => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </details>
         </section>
         {marketWarning ? <p className="market-context-note" role="status">{marketWarning}</p> : null}
         {status ? <p className="status trade-log-status">{status}</p> : null}
@@ -1307,20 +1298,19 @@ export default function BrandenTradeLogPage() {
 
         {!isLoading && !error ? (
           <>
-            <section className="trade-summary-strip">
-              <div className="trade-chart-heading">
-                <h3>Filtered stats</h3>
-                <span>#</span>
-              </div>
-              <div className="trade-side-kpis trade-side-kpis-top">
+            <section className="trade-log-performance" aria-labelledby="trade-log-performance-title">
+              <h2 id="trade-log-performance-title">Performance</h2>
+              <div className="trade-log-primary-metrics">
                 <article><span>Settled P&L</span><strong className={summary.netPnl >= 0 ? "trade-positive" : "trade-negative"}>{money(summary.netPnl)}</strong></article>
                 <article><span>Profit Factor</span><strong>{summary.profitFactor}</strong></article>
-                <article><span>Win %</span><strong>{pct(summary.winRate)}</strong></article>
+                <article><span>Win rate</span><strong>{pct(summary.winRate)}</strong></article>
                 <article><span>Expectancy</span><strong>{summary.expectancy.toFixed(2)}R</strong></article>
-                <article><span>Avg R Win</span><strong>{summary.avgWinR.toFixed(2)}R</strong></article>
-                <article><span>Avg R Loss</span><strong>{summary.avgLossR.toFixed(2)}R</strong></article>
+                <article><span>Average win (R)</span><strong>{summary.avgWinR.toFixed(2)}R</strong></article>
+                <article><span>Average loss (R)</span><strong>{summary.avgLossR.toFixed(2)}R</strong></article>
               </div>
-              <div className="trade-metric-board trade-metric-board-top">
+              <details className="trade-log-more-metrics">
+                <summary>More metrics</summary>
+                <div className="trade-log-secondary-metrics">
                 <div><span>Total Trades</span><strong>{summary.totalTrades}</strong></div>
                 <div><span>Total R Multiple</span><strong>{summary.totalR.toFixed(2)}R</strong></div>
                 <div><span>Avg Trade Len.</span><strong>{summary.avgTradeLength.toFixed(1)}</strong></div>
@@ -1330,48 +1320,51 @@ export default function BrandenTradeLogPage() {
                 <div><span>Average Win</span><strong>{money(summary.avgWin)}</strong></div>
                 <div><span>Average Loss</span><strong>{money(summary.avgLoss)}</strong></div>
                 <div><span>Average Risk</span><strong>{money(summary.avgRisk)}</strong></div>
-                <div><span>Needs Review</span><strong>{summary.needsReview}</strong></div>
-              </div>
+                <div><span>Needs review</span><strong>{summary.needsReview}</strong></div>
+                </div>
+              </details>
             </section>
 
             <div className="trade-workspace trade-list-workspace">
               <div className="trade-main-panel">
-	                <div className="trade-bulk-actions">
-	                  <strong>{filteredTrades.length} visible rows</strong>
-	                  {selectedVisibleTrades.length ? <span>{selectedVisibleTrades.length} selected</span> : null}
-	                  <label className="trade-symbol-search">
-	                    <span>Search ticker</span>
-	                    <input
+                <div className="trade-log-actions" aria-label="Trade log actions">
+                  <div className="trade-log-result-count" role="status">
+                    <strong>{filteredTrades.length} {filteredTrades.length === 1 ? "trade" : "trades"}</strong>
+                    {selectedVisibleTrades.length > 0 && <span>{selectedVisibleTrades.length} selected</span>}
+                  </div>
+                  <div className="trade-log-action-controls">
+                    <input
+                      className="trade-log-search"
                       type="search"
                       value={symbolSearch}
-                      onChange={(event) => setSymbolSearch(event.target.value)}
-                      placeholder="Type ticker..."
+                      onChange={event => setSymbolSearch(event.target.value)}
+                      placeholder="Search ticker"
                       aria-label="Search trades by ticker"
                     />
-	                  </label>
-	                  {!demo && <><button className="trade-muted-button" type="button" onClick={exportCsv} disabled={isExportingCsv || !filteredTrades.length}>
-	                    {isExportingCsv ? "Preparing CSV..." : "Export CSV"}
-	                  </button>
-                    <button className="trade-muted-button" type="button" onClick={() => previewMerge()} disabled={!canEditBrandenJournal || isMerging || selectedVisibleTrades.length < 2}>
-                      {isMerging ? "Updating merge..." : "Merge selected"}
-                    </button>
-                    {selectedVisibleTrades.length === 1 && selectedVisibleTrades[0].importSource === MERGED_TRADE_SOURCE ? (
-                      <button className="trade-muted-button" type="button" onClick={() => previewMerge(true)} disabled={!canEditBrandenJournal || isMerging}>
-                        Undo merge
+                    {!demo && <button className="trade-muted-button" type="button" onClick={exportCsv} disabled={isExportingCsv || !filteredTrades.length}>
+                      {isExportingCsv ? "Preparing CSV…" : "Export CSV"}
+                    </button>}
+                    {!demo && !isPublicDemo && <button className="trade-muted-button" type="button" onClick={exportReviewDocx} disabled={isExportingReview || !filteredTrades.length}>
+                      {isExportingReview ? "Generating review…" : "AI review (.docx)"}
+                    </button>}
+                  </div>
+                  {canEditBrandenJournal && selectedVisibleTrades.length > 0 && (
+                    <div className="trade-log-selection-actions">
+                      <button className="trade-muted-button" type="button" onClick={() => previewMerge()} disabled={isMerging || selectedVisibleTrades.length < 2}>
+                        {isMerging ? "Updating merge…" : "Merge selected"}
                       </button>
-                    ) : null}
-	                  <button className="trade-muted-button" type="button" onClick={hideSelectedTrades} disabled={!canEditBrandenJournal || isMerging || !selectedVisibleTrades.length}>
-	                    Hide selected
-	                  </button>
-	                  <button className="trade-muted-button" type="button" onClick={exportReviewDocx} disabled={isExportingReview || !filteredTrades.length}>
-	                    {isExportingReview ? "Generating AI review..." : "AI Review .docx"}
-	                  </button></>}
+                      {selectedVisibleTrades.length === 1 && selectedVisibleTrades[0].importSource === MERGED_TRADE_SOURCE && (
+                        <button className="trade-muted-button" type="button" onClick={() => previewMerge(true)} disabled={isMerging}>Undo merge</button>
+                      )}
+                      <button className="trade-muted-button" type="button" onClick={hideSelectedTrades} disabled={isMerging}>Hide selected</button>
+                    </div>
+                  )}
                 </div>
                 <div className="trade-table-wrap">
                   <table className="trade-table">
 	                    <thead>
 	                      <tr>
-	                        <th className="trade-select-cell">
+	                        {canEditBrandenJournal && <th className="trade-select-cell">
 	                          <input
 	                            type="checkbox"
 	                            checked={allVisibleSelected}
@@ -1380,7 +1373,7 @@ export default function BrandenTradeLogPage() {
 	                            onChange={toggleAllVisibleTrades}
 	                            onClick={(event) => event.stopPropagation()}
 	                          />
-	                        </th>
+	                        </th>}
 	                        {visibleColumns.map((column) => (
                           <th
                             className={[
@@ -1426,14 +1419,14 @@ export default function BrandenTradeLogPage() {
                         const review = tradeNeedsReview(trade, setupTemplates) ? "Needs Review" : "Complete";
                         return (
 	                          <tr key={trade.id} onClick={() => { window.location.href = tradeDetailHref(trade.id); }}>
-	                            <td className="trade-select-cell" onClick={(event) => event.stopPropagation()}>
+	                            {canEditBrandenJournal && <td className="trade-select-cell" onClick={(event) => event.stopPropagation()}>
 	                              <input
 	                                type="checkbox"
 	                                checked={selectedTradeIds.includes(trade.id)}
 	                                aria-label={`Select ${trade.symbol} trade from ${trade.entryDate}`}
 	                                onChange={() => toggleTradeSelection(trade.id)}
 	                              />
-	                            </td>
+	                            </td>}
 	                            {visibleColumns.map((column) => (
 	                              <td key={column.key}>{renderTradeCell(column.key, trade, grade, review)}</td>
 	                            ))}
@@ -1442,7 +1435,7 @@ export default function BrandenTradeLogPage() {
                       })}
                       {!filteredTrades.length ? (
 	                        <tr>
-	                          <td colSpan={Math.max(visibleColumns.length + 1, 1)} className="trade-empty">No trades match the current filters.</td>
+	                          <td colSpan={Math.max(visibleColumns.length + Number(canEditBrandenJournal), 1)} className="trade-empty">No trades match the current filters.</td>
 	                        </tr>
                       ) : null}
                     </tbody>
