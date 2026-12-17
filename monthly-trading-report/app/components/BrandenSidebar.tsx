@@ -105,6 +105,7 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(SIDEBAR_PREFERENCES_KEY) || "null");
+      if (!saved && publicDemo && window.matchMedia("(max-width: 760px)").matches) setCollapsed(true);
       if (saved && typeof saved === "object") {
         setCollapsed(saved.collapsed === true);
         if (typeof saved.width === "number" && Number.isFinite(saved.width)) setWidth(clampWidth(saved.width));
@@ -114,7 +115,7 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
       }
     } catch { /* Navigation remains usable when browser storage is unavailable. */ }
     setPreferencesLoaded(true);
-  }, []);
+  }, [publicDemo]);
 
   useEffect(() => {
     if (!preferencesLoaded) return;

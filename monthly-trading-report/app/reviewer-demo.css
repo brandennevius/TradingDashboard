@@ -132,7 +132,7 @@ body.reviewer-demo:has(.branden-route-shell),
   grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr);
   align-items: center;
   gap: clamp(22px, 4vw, 60px);
-  padding: clamp(26px, 4vw, 64px);
+  padding: clamp(24px, 3.4vw, 52px);
   border-radius: 22px;
   background: #183b30;
   color: #f5fcf6;
@@ -176,7 +176,7 @@ body.reviewer-demo:has(.branden-route-shell),
 .reviewer-timeline strong, .reviewer-timeline small { display: block; }
 .reviewer-timeline strong { font-size: .79rem; }
 .reviewer-timeline small { color: var(--demo-muted); font-size: .68rem; }
-.reviewer-executions table { width: 100%; border-collapse: collapse; font-size: .81rem; margin-top: 5px; }
+.reviewer-executions table { width: 100%; min-width: 0; border-collapse: collapse; font-size: .81rem; margin-top: 5px; }
 .reviewer-executions :is(th, td) { padding: 9px 4px; text-align: left; border-bottom: 1px solid var(--demo-line); white-space: nowrap; }
 .reviewer-executions :is(th, td):nth-child(n+3) { text-align: right; }
 .reviewer-executions th { color: var(--demo-muted); font-size: .7rem; font-weight: 720; }

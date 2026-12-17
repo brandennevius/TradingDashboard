@@ -71,7 +71,7 @@ export default function BrokerageDemo() {
     <section className="branden-journal-main reviewer-workflow">
       <header className="reviewer-hero">
         <div>
-          <p className="reviewer-kicker">Brokerage workflow</p>
+          <p className="reviewer-kicker">SnapTrade brokerage workflow</p>
           <h1>From broker fill<br /> to journal insight.</h1>
           <p>Replay a partial exit and see the same execution update your position, realized P&amp;L, and journal.</p>
           <span className="reviewer-sample"><i aria-hidden="true" /> Simulated brokerage data</span>
@@ -96,7 +96,7 @@ export default function BrokerageDemo() {
               <h2 id="replay-title">Replay an import</h2>
               <p>Review the position through its three execution stages.</p>
             </div>
-            <button type="button" className="reviewer-secondary" disabled={pending || !data || currentStage === 0} onClick={() => replay("reset")}>Reset</button>
+            {data?.pending && <button type="button" className="reviewer-primary" disabled={pending} onClick={() => replay("apply")}>{pending ? "Applying…" : "Apply simulated fill"}</button>}
           </header>
           <ol className="reviewer-timeline">
             {stages.map((stage, index) => (
@@ -121,9 +121,9 @@ export default function BrokerageDemo() {
             {!data && !error && <span>Loading the sample position…</span>}
             {data?.pending && <>
               <div><strong>Next fill</strong><span>Sell {data.pending.units} shares at {dollars.format(Number(data.pending.price))}</span></div>
-              <button type="button" className="reviewer-primary" disabled={pending} onClick={() => replay("apply")}>{pending ? "Applying…" : "Apply simulated fill"}</button>
             </>}
             {data?.stage === "closed" && <strong>Position closed. Both exits are recorded in the journal.</strong>}
+            {data && currentStage > 0 && <button type="button" className="reviewer-secondary" disabled={pending} onClick={() => replay("reset")}>Reset</button>}
           </div>
         </section>
 
