@@ -185,6 +185,12 @@ export default function BrandenCalendarPage() {
       setUser(calendarData.user || null);
       setTrades(Array.isArray(calendarData.trades) ? calendarData.trades : []);
       initializePortfolio(String(calendarData.defaultPortfolio || ""));
+      if (process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1") {
+        const latest = (calendarData.trades as TradeLogEntry[] | undefined)?.reduce(
+          (date, trade) => [date, trade.entryDate, trade.exitDate].sort().at(-1) || "", ""
+        );
+        if (latest) setCalendarMonth(latest.slice(0, 7));
+      }
       setIsLoading(false);
     }
 

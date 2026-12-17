@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
-import { demoCandles, demoCookie, demoData, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
+import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
 
 type Context = { params: Promise<{ path: string[] }> };
 const respond = (data: unknown, status = 200) =>
@@ -56,6 +56,7 @@ export async function GET(request: NextRequest, context: Context) {
     }
     case "demo/replay": return respond(demoReplay(stage));
     case "session": return respond({ user: demoData(stage).user });
+    case "reports": return respond({ reports: [] });
     case "trades":
     case "settings/branden-portfolios":
     case "settings/setup-checklists":
@@ -70,7 +71,10 @@ export async function GET(request: NextRequest, context: Context) {
       return respond({ ...data, trades: data.trades.filter(trade => trade.status === "OPEN") });
     }
     case "settings/branden-columns": return respond({});
-    case "market-gauge": return respond({ indexRegimes: [], leaderRegimes: [], components: [] });
+    case "market-gauge": {
+      const result = demoGauge(request.nextUrl.searchParams.get("session_date") || undefined);
+      return result ? respond(result) : respond({ error: "Sample market data is unavailable for this session." }, 422);
+    }
     case "settings/market-cycle": return respond({ entries: [] });
     case "watchlists": return respond({ watchlists: [] });
     case "journal/branden/exit-analysis": {
@@ -79,13 +83,25 @@ export async function GET(request: NextRequest, context: Context) {
         async symbols => ({ candles: new Map(symbols.map(symbol => [symbol, demoCandles(symbol, stage)])), failed: new Set() }));
       return respond({ user: data.user, ...summary });
     }
-    case "journal/branden/market-context": return respond({ contexts: {} });
+    case "journal/branden/market-context": {
+      const id = request.nextUrl.searchParams.get("tradeId");
+      if (!id) return respond({ contexts: {} });
+      const trade = demoData(stage).trades.find(trade => trade.id === id);
+      return trade ? respond({ context: demoMarketContext(trade), warning: "Market history uses sample data." })
+        : respond({ error: "Trade not found." }, 404);
+    }
     case "journal/branden/mtd-snapshot": return respond({ emailConfigured: false });
-    default:
+    default: {
+      const excursion = /^trades\/([^/]+)\/excursion$/.exec(path);
+      if (excursion) {
+        const trade = demoData(stage).trades.find(trade => trade.id === excursion[1]);
+        return trade ? respond({ excursion: demoExcursion(trade, stage) }) : respond({ error: "Trade not found." }, 404);
+      }
       if (path.startsWith("market-data/")) return respond({
         candles: demoCandles(path.slice("market-data/".length), stage)
       });
       return respond({ error: "This service is unavailable in the simulated journal." }, 404);
+    }
   }
 }
 

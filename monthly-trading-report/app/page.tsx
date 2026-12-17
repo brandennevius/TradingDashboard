@@ -5378,7 +5378,7 @@ export default function Home() {
                 <article className="trade-detail-section">
                   <div className="trade-chart-heading">
                     <h3>Executions</h3>
-                    <span>{selectedTradeExecutions.length} fills</span>
+                    <span style={{ width: "auto", paddingInline: 8, whiteSpace: "nowrap" }}>{selectedTradeExecutions.length} {selectedTradeExecutions.length === 1 ? "fill" : "fills"}</span>
                   </div>
                   <p>These are the broker executions that make up this trade.</p>
                   <div className="trade-execution-table-wrap">

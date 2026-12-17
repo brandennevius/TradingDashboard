@@ -2,7 +2,62 @@ import sample from "@/app/demo/sample.json";
 import { activityId, proposals } from "./snaptrade-apply";
 import { positionUpdates } from "./snaptrade-position";
 import { compare, type Activity, type Journal } from "./snaptrade-preview";
+import { calculateGauge, type Candle } from "./market-gauge";
+import { calculateTradeExcursion } from "./trade-excursion";
+import { buildTradeMarketContext, type MarketArchive } from "./trade-market-context";
 import type { TradeExecution, TradeLogEntry } from "./types";
+
+const marketDate = "2026-12-11";
+const marketClose = new Date(marketDate + "T22:00:00Z");
+const marketBases = {
+  SPY: 645, QQQ: 570, IWM: 230, NVDA: 180, MSFT: 480, META: 620, AMZN: 225,
+  GOOGL: 285, AVGO: 345, TSLA: 420, AMD: 220, PLTR: 170, CRWD: 460, COIN: 265, APP: 670
+};
+const marketSeries: Record<string, Candle[]> = Object.fromEntries(Object.entries(marketBases).map(([symbol, base], idx) => {
+  const candles: Candle[] = [];
+  for (let day = new Date("2025-10-01T00:00:00Z"); day <= marketClose; day.setUTCDate(day.getUTCDate() + 1)) {
+    if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    const time = day.toISOString().slice(0, 10);
+    const length = candles.length;
+    const drift = [0.00055, 0.00084, 0.0004, -0.00036][idx % 4];
+    const close = Number((base * (0.85 + drift * length + Math.sin(length / 11 + idx) * 0.025)).toFixed(2));
+    const open = candles.at(-1)?.close ?? close;
+    candles.push({ time, open, close, high: Math.max(open, close) * 1.003, low: Math.min(open, close) * 0.997 });
+  }
+  return [symbol, candles];
+}));
+
+export function demoGauge(session = marketDate) {
+  const gauge = calculateGauge(marketSeries, session);
+  return gauge && { ...gauge, generated_at: marketClose.toISOString(), providers: ["Simulated"] };
+}
+
+let marketArchive: MarketArchive | undefined;
+
+export function demoMarketContext(trade: TradeLogEntry) {
+  if (!marketArchive) {
+    const sessions = marketSeries.SPY.map(bar => bar.time).filter(session => session >= "2026-08-01");
+    marketArchive = {
+      sessions, refreshedAt: marketClose.toISOString(),
+      snapshots: sessions.flatMap(session => {
+        const gauge = demoGauge(session);
+        return gauge ? [{ session, gauge, recordedAt: session + "T22:00:00Z",
+          version: gauge.schema_version, source: "Reconstructed" as const }] : [];
+      })
+    };
+  }
+  return buildTradeMarketContext(trade, marketArchive, marketClose);
+}
+
+export function demoExcursion(trade: TradeLogEntry, stage: Stage) {
+  const asOf = trade.exitDate || marketDate;
+  const days = demoCandles(trade.symbol, stage).filter(bar => bar.time >= trade.entryDate && bar.time <= asOf);
+  const bars = days.flatMap(day => ["09:35", "11:00", "13:00", "15:50"].map((time, index) => {
+    const close = day.open + (day.close - day.open) * (index + 1) / 4;
+    return { time: day.time + "T" + time + ":00", open: close, close, high: close * 1.006, low: close * 0.994 };
+  }));
+  return calculateTradeExcursion(trade, bars, { asOf, provider: "Simulated", interval: "Sample bars" });
+}
 
 const demoKey = "public-simulated-account";
 export const demoPortfolio = "SnapTrade Demo";
@@ -74,7 +129,9 @@ export function demoReplay(stage: Stage) {
 }
 
 export function demoCandles(symbol: string, stage: Stage) {
-  const trades = demoData(stage).trades.filter(trade => trade.symbol === symbol.toUpperCase());
+  const normalized = symbol.toUpperCase().replace(/^#/, "");
+  if (Object.hasOwn(marketSeries, normalized)) return marketSeries[normalized];
+  const trades = demoData(stage).trades.filter(trade => trade.symbol.toUpperCase().replace(/^#/, "") === normalized);
   const reference = trades[0]?.avgEntry || 100;
   const salt = [...symbol].reduce((total, letter) => total + letter.charCodeAt(0), 0);
   return Array.from({ length: 200 }, (_, index) => {

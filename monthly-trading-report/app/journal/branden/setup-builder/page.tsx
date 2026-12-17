@@ -1047,10 +1047,10 @@ export default function BrandenSetupBuilderPage() {
           ) : null}
           {isLoading ? <p className="status">Loading setup builder...</p> : null}
           {error ? <p className="status error">{error}</p> : null}
-          {!canEdit && user ? <p className="muted">Read-only access. Setup criteria and grade rules cannot be changed.</p> : null}
+          {!canEdit && user ? <p className="muted">Read-only access. Expand a setup to view its criteria and grade rules.</p> : null}
 
           {user ? (
-            <fieldset className="setup-builder-fieldset" disabled={!canEdit}>
+            <div className="setup-builder-fieldset">
               <div className="setup-template-list">
                 {setupTemplateDrafts.map((template) => {
                   const isSetupExpanded = expandedSetupTemplateIds.includes(template.id);
@@ -1059,7 +1059,7 @@ export default function BrandenSetupBuilderPage() {
                     <div className="setup-template-heading">
                       <label>
                         Setup name
-                        <input value={template.setupName} onChange={(event) => updateSetupTemplate(template.id, { setupName: event.target.value })} placeholder="Pullback trend trade" />
+                        <input readOnly={!canEdit} value={template.setupName} onChange={(event) => updateSetupTemplate(template.id, { setupName: event.target.value })} placeholder="Pullback trend trade" />
                       </label>
                       <div className="setup-template-heading-actions">
                         <div className="setup-template-summary">
@@ -1070,11 +1070,11 @@ export default function BrandenSetupBuilderPage() {
                         <button className="trade-muted-button" type="button" onClick={() => toggleSetupTemplate(template.id)}>
                           {isSetupExpanded ? "Collapse" : "Expand"}
                         </button>
-                        <button className="trade-danger-button" type="button" onClick={() => removeSetupTemplate(template.id)}>Remove Setup</button>
+                        {canEdit && <button className="trade-danger-button" type="button" onClick={() => removeSetupTemplate(template.id)}>Remove Setup</button>}
                       </div>
                     </div>
                     {isSetupExpanded ? (
-                      <>
+                      <fieldset className="setup-builder-fieldset" disabled={!canEdit}>
                         <label>
                           Description
                           <textarea value={template.description || ""} onChange={(event) => updateSetupTemplate(template.id, { description: event.target.value })} placeholder="What this setup is designed to capture..." />
@@ -1419,7 +1419,7 @@ export default function BrandenSetupBuilderPage() {
                                       setDragOverSetupCriterionId((current) => current === criteria.id ? "" : current);
                                     }
                                   }}
-                                  onDrop={(event) => dropSetupTemplateCriterion(event, template.id, group.id, criteria.id)}
+                                  onDrop={canEdit ? (event) => dropSetupTemplateCriterion(event, template.id, group.id, criteria.id) : undefined}
                                 >
                                   <input value={criteria.criteria} onChange={(event) => updateSetupTemplateCriteria(template.id, group.id, criteria.id, { criteria: event.target.value })} placeholder="Price closes outside the 50-period Bollinger Band" />
                                   <select value={criteria.inputType || "boolean"} onChange={(event) => updateSetupTemplateCriteria(template.id, group.id, criteria.id, { inputType: event.target.value as ChecklistInputType })}>
@@ -1459,7 +1459,7 @@ export default function BrandenSetupBuilderPage() {
                       </div>
                       <button className="trade-muted-button" type="button" onClick={() => addSetupTemplateGroup(template.id)}>Add Criteria Group</button>
                     </div>
-                      </>
+                      </fieldset>
                     ) : null}
                   </article>
                   );
@@ -1476,7 +1476,7 @@ export default function BrandenSetupBuilderPage() {
                   {status ? <span className="status">{status}</span> : null}
                 </div>
               ) : null}
-            </fieldset>
+            </div>
           ) : null}
         </section>
       </section>

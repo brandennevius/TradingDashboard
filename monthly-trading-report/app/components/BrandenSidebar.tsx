@@ -75,22 +75,13 @@ const brandenSidebarGroups = [
   }
 ];
 
-const demoNavigation = {
-  title: "Explore",
-  items: [
-    { href: "/journal/branden/brokerage-demo", label: "Brokerage Sync", icon: <BrandenNavIcon name="portfolio" /> },
-    { href: "/journal/branden/exit-analysis", label: "Exit Analysis", icon: <BrandenNavIcon name="benchmark" /> },
-    { href: "/journal/branden/market-cycle", label: "Market Cycle", icon: <BrandenNavIcon name="gauge" /> },
-    { href: "/journal/branden/time-stop", label: "Time Stop", icon: <BrandenNavIcon name="positions" /> },
-    { href: "/journal/branden/watchlist", label: "Watchlist", icon: <BrandenNavIcon name="journal" /> },
-    { href: "/journal/branden/ai-knowledge", label: "AI Knowledge", icon: <BrandenNavIcon name="setup" /> },
-    { href: "/journal/branden/bottom-to-bull", label: "Bottom to Bull", icon: <BrandenNavIcon name="benchmark" /> }
-  ]
-};
-
 export default function BrandenSidebar({ activeHref, accountActions = [] }: BrandenSidebarProps) {
   const publicDemo = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
-  const groups = publicDemo ? [...brandenSidebarGroups, demoNavigation] : brandenSidebarGroups;
+  const groups = brandenSidebarGroups.map((group) => publicDemo && group.title === "Account"
+    ? { ...group, items: [...group.items, {
+        href: "/journal/branden/brokerage-demo", label: "Brokerage Sync", icon: <BrandenNavIcon name="portfolio" />
+      }] }
+    : group);
   const [portfolio, selectPortfolio, initializePortfolio] = usePortfolioSelection();
   const [portfolios, setPortfolios] = useState<string[]>([]);
   useEffect(() => {
@@ -151,7 +142,7 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
       style={{ "--sidebar-width": `${width}px` } as CSSProperties}
     >
       <div className="branden-sidebar-heading">
-        {!collapsed ? <span className="branden-sidebar-title">{publicDemo ? "Trading Journal Demo" : "Branden Journal"}</span> : null}
+        {!collapsed ? <span className="branden-sidebar-title">{publicDemo ? "Branden Journal · Demo" : "Branden Journal"}</span> : null}
         <button
           type="button"
           className="branden-sidebar-toggle"

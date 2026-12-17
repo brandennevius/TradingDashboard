@@ -6,7 +6,6 @@ import { chooseBrokerImportPortfolio } from "@/lib/broker-import-picker";
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
 import BrandenNavIcon from "@/app/components/BrandenNavIcon";
 import BrandenSidebar from "@/app/components/BrandenSidebar";
 import { BrandenSnapshotActionsProvider } from "./BrandenSnapshotActionsContext";
@@ -365,15 +364,7 @@ export default function BrandenJournalLayoutClient({ children }: { children: Rea
           isMtdEmailConfigured: mtdEmailConfigured
         }}
       >
-        {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? (
-          <div style={{ minWidth: 0 }}>
-            <div style={{ padding: "0.75rem 1.5rem", borderBottom: "1px solid #d8dfd2", background: "#f5f7f0" }}>
-              <strong>Trading Journal Demo</strong> · Simulated brokerage data ·{" "}
-              <Link href="/journal/branden/brokerage-demo">Try Brokerage Sync</Link>
-            </div>
-            {children}
-          </div>
-        ) : children}
+        {children}
       </BrandenSnapshotActionsProvider>
     </main>
   );

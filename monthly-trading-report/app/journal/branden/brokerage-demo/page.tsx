@@ -43,11 +43,14 @@ export default function BrokerageDemo() {
     }
   }
 
-  return <section className="branden-journal-main" style={{ padding: "2rem", maxWidth: "56rem" }}>
-    <p className="eyebrow">SnapTrade integration · Simulated account</p>
-    <h1>Brokerage Sync</h1>
+  return <section className="branden-journal-main">
+    <header className="section-heading">
+      <h1>Brokerage Sync</h1>
+      <p>Preview a brokerage import and optionally verify a read-only SnapTrade connection.</p>
+    </header>
+    <section className="trade-entry-form">
     <h2>Verify a SnapTrade connection</h2>
-    <p>Use a SnapTrade Personal workspace with a connected test brokerage. The read-only check reports whether SnapTrade returned linked accounts. Your journal demo always uses simulated fills.</p>
+    <p>Optional. Use a SnapTrade Personal workspace with a linked brokerage to run the account check.</p>
     {authorization?.available ? (
       <form action="/api/demo/snaptrade/start" method="post">
         <button className="trade-primary-button" type="submit">Authorize with SnapTrade</button>
@@ -66,6 +69,8 @@ export default function BrokerageDemo() {
       "account-error": "The SnapTrade account check did not complete.",
       unavailable: "OAuth is unavailable at this address."
     }[oauthResult] || "The authorization did not complete."}</p>}
+    </section>
+    <section className="trade-entry-form" style={{ marginTop: 16 }}>
     <h2>Replay a simulated import</h2>
     <p>Apply a simulated IBKR fill, then open the Trade Log or Dashboard to see the same position update.</p>
     {error && <p role="alert">{error}</p>}
@@ -83,5 +88,6 @@ export default function BrokerageDemo() {
       <button type="button" className="trade-muted-button" disabled={pending} onClick={() => replay("reset")}>Reset demo</button>
       <p><Link href="/journal/branden/trade-log">Trade Log</Link>{" · "}<Link href="/journal/branden/dashboard">Dashboard</Link>{" · "}<Link href="/journal/branden/open-positions">Open Positions</Link></p>
     </>}
+    </section>
   </section>;
 }

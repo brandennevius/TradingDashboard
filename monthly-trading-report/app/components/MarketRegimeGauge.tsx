@@ -300,7 +300,7 @@ export default function MarketRegimeGauge() {
     <section className="market-regime-panel">
       <div className="trade-chart-heading">
         <div>
-          <p className="eyebrow">Market gauge</p>
+          <p className="eyebrow">{process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? "Sample market data" : "Market gauge"}</p>
           <h3>Market Gauge</h3>
         </div>
         <span className={`regime-pill ${stateClass(overallState)}`}>{overallState}</span>
