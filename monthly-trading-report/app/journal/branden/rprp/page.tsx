@@ -80,8 +80,12 @@ export default function BrandenRprpPage() {
         {isLoading ? <p className="status">Loading RPRP portfolio data...</p> : null}
         <BrokerExposure data={brokerData} />
         {brokerData.rows.length > 0 && <p>{activePortfolio && brokerData.total.sizing
-          ? "RPRP uses SnapTrade equity from the last 24 hours. A manual entry overrides it."
-          : "Select a linked portfolio with recent USD equity for SnapTrade sizing. Check the fallback equity below."}</p>}
+          ? process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1"
+            ? "Position sizing uses sample brokerage equity. Enter a value to override it."
+            : "RPRP uses SnapTrade equity from the last 24 hours. A manual entry overrides it."
+          : process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1"
+            ? "Select one portfolio to size against its brokerage equity."
+            : "Select a linked portfolio with recent USD equity for SnapTrade sizing. Check the fallback equity below."}</p>}
         {!isLoading && !error ? <RprpSizer key={activePortfolio} trades={brandenTrades} activePortfolio={activePortfolio} portfolioMeta={activePortfolio && brokerData.total.sizing ? { [activePortfolio]: { currentEquity: brokerData.total.sizing } } : portfolioMeta} /> : null}
       </div>
   );

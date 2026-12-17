@@ -1,6 +1,7 @@
 "use client";
 import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
+import Link from "next/link";
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
@@ -374,10 +375,11 @@ export default function BrandenDashboardPage() {
     <div className="branden-journal-content" suppressHydrationWarning>
         <header className="branden-route-header">
           <div>
-            <p className="eyebrow">Branden journal</p>
+            <p className="eyebrow">{process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? "Portfolio overview" : "Branden journal"}</p>
             <h1>Dashboard</h1>
             <span>{isLoading ? "Loading dashboard..." : `${summary.totalTrades} closed trades in view`}</span>
           </div>
+          {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <Link href="/journal/branden/brokerage-demo" className="reviewer-secondary">Brokerage workflow <span aria-hidden="true">↗</span></Link>}
         </header>
 
         {error ? <p className="status error">{error}</p> : null}

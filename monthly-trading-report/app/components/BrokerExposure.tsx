@@ -34,16 +34,16 @@ export default function BrokerExposure({ data, health = false }: { data: ReturnT
   const { rows, message, total, refresh } = data;
   const simulated = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
   if (!rows.length && !message && !health) return null;
-  return <section className="branden-settings-card" style={{padding:16, marginBlock:12, background:"#fffdf6",border:"1px solid #dbe2d3",borderRadius:10}}>
+  return <section className="branden-settings-card broker-exposure-card" style={{padding:16, marginBlock:12, background:"#fffdf6",border:"1px solid #dbe2d3",borderRadius:10}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
       <h2>{health ? "Brokerage connection health" : "Linked brokerage exposure"}</h2>
-      <button type="button" className="trade-muted-button" onClick={refresh}>Refresh balances</button>
+      {!simulated && <button type="button" className="trade-muted-button" onClick={refresh}>Refresh balances</button>}
     </div>
     {message && <p role="status">{message}</p>}
     {!message && !rows.length && <p>Link a SnapTrade account to check its status.</p>}
     {rows.length > 0 && <>
       <p>{rows.length} linked {rows.length === 1 ? "portfolio" : "portfolios"} · USD{simulated ? " · Sample data" : " · Broker snapshots may be delayed"}</p>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(142px,1fr))",gap:12}}>
+      <div className="broker-exposure-metrics" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(124px,1fr))",gap:12}}>
         {[["Equity",money(total.equity)],["Cash",money(total.cash)],["Buying power",money(total.buyingPower)],
           ["Gross invested",money(total.invested)],["Gross exposure",total.exposure == null ? "—" : total.exposure.toFixed(1)+"%"],
           ["Journal P&L · all dates",money(total.pnl)]].map(([label,value]) =>
@@ -52,7 +52,7 @@ export default function BrokerExposure({ data, health = false }: { data: ReturnT
       {rows.map(row => <div key={row.portfolio} style={{borderTop:"1px solid #ddd",marginTop:12,paddingTop:10}}>
         <strong>{row.portfolio}</strong>{(!simulated || health) && <> · {row.authorization}</>}
         {rows.length > 1 && <p>Equity {money(row.snapshot?.equity ?? null)} · Journal P&amp;L {money(row.pnl)}</p>}
-        {row.snapshot && (!simulated || health) && <p>Balances as of {date(row.snapshot.asOf)} · Positions as of {date(row.snapshot.positionsAsOf)}</p>}
+        {row.snapshot && !simulated && <p>Balances as of {date(row.snapshot.asOf)} · Positions as of {date(row.snapshot.positionsAsOf)}</p>}
         {health && <>
           {!simulated && <p>Last successful daily sync · {date(row.lastSync)}</p>}
           {row.failure && <p>Last recorded error · {row.failure}</p>}

@@ -142,7 +142,10 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
       style={{ "--sidebar-width": `${width}px` } as CSSProperties}
     >
       <div className="branden-sidebar-heading">
-        {!collapsed ? <span className="branden-sidebar-title">{publicDemo ? "Branden Journal · Demo" : "Branden Journal"}</span> : null}
+        {!collapsed && (publicDemo ? <Link className="reviewer-brand" href="/journal/branden/dashboard">
+          <span className="reviewer-monogram" aria-hidden="true">BJ</span>
+          <span><strong>Branden Journal</strong><small>Interactive demo</small></span>
+        </Link> : <span className="branden-sidebar-title">Branden Journal</span>)}
         <button
           type="button"
           className="branden-sidebar-toggle"
