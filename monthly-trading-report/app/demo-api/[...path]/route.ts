@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
+import { marketTimeframe } from "@/lib/market-data";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
 import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
 
@@ -98,7 +99,8 @@ export async function GET(request: NextRequest, context: Context) {
         return trade ? respond({ excursion: demoExcursion(trade, stage) }) : respond({ error: "Trade not found." }, 404);
       }
       if (path.startsWith("market-data/")) return respond({
-        candles: demoCandles(path.slice("market-data/".length), stage)
+        candles: demoCandles(path.slice("market-data/".length), stage, marketTimeframe(request.nextUrl.searchParams.get("timeframe"))),
+        simulated: true
       });
       return respond({ error: "This service is unavailable in the simulated journal." }, 404);
     }

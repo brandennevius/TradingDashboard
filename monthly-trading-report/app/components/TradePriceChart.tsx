@@ -13,7 +13,7 @@ import {
   type Time
 } from "lightweight-charts";
 import type { TradeSide } from "@/lib/types";
-import { nearestTradeCandleTime, tradeChartTime } from "@/lib/trade-chart-time";
+import { tradePeriodCandleTime, tradeChartTime } from "@/lib/trade-chart-time";
 import type { MarketCandle } from "@/lib/market-data";
 
 type TradePriceChartProps = {
@@ -55,9 +55,9 @@ function isValidPrice(price: number) {
   return Number.isFinite(price) && price > 0;
 }
 
-function buildMarkers(props: TradePriceChartProps, candleTimes: Time[]): SeriesMarker<Time>[] {
-  const entryTime = nearestTradeCandleTime(props.entryDate, candleTimes);
-  const exitTime = nearestTradeCandleTime(props.exitDate, candleTimes);
+function buildMarkers(props: TradePriceChartProps, candleTimes: Time[], timeframe: ChartTimeframe): SeriesMarker<Time>[] {
+  const entryTime = tradePeriodCandleTime(props.entryDate, candleTimes, timeframe);
+  const exitTime = tradePeriodCandleTime(props.exitDate, candleTimes, timeframe);
   const markers: SeriesMarker<Time>[] = [];
   const isShort = props.side === "SHORT";
 
@@ -87,6 +87,7 @@ function buildMarkers(props: TradePriceChartProps, candleTimes: Time[]): SeriesM
 export default function TradePriceChart(props: TradePriceChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fullscreenContainerRef = useRef<HTMLDivElement | null>(null);
+  const demo = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
   const [candles, setCandles] = useState<Candle[]>([]);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -139,7 +140,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
   }, [symbol, timeframe, loadAttempt]);
 
   const candleTimes = useMemo(() => candles.map((candle) => candle.time), [candles]);
-  const markers = useMemo(() => buildMarkers(props, candleTimes), [props, candleTimes]);
+  const markers = useMemo(() => buildMarkers(props, candleTimes, timeframe), [props, candleTimes, timeframe]);
 
   function renderChart(container: HTMLDivElement, height: number): IChartApi | null {
     if (!candles.length) {
@@ -162,7 +163,8 @@ export default function TradePriceChart(props: TradePriceChartProps) {
       },
       timeScale: {
         borderColor: "rgba(47, 53, 45, 0.14)",
-        timeVisible: timeframe === "1h" || timeframe === "4h"
+        timeVisible: timeframe === "1h" || timeframe === "4h",
+        ...(demo && { rightOffset: 3, fixLeftEdge: true, fixRightEdge: true })
       }
     });
     const series = chart.addSeries(CandlestickSeries, {
@@ -221,7 +223,15 @@ export default function TradePriceChart(props: TradePriceChartProps) {
     }
 
     createSeriesMarkers(series, markers);
-    chart.timeScale().fitContent();
+    const scale = chart.timeScale();
+    if (demo && candles.length > 70) {
+      const entry = markers.find(marker => marker.time === tradePeriodCandleTime(props.entryDate, candleTimes, timeframe));
+      const entryIndex = entry ? candles.findIndex(candle => candle.time === entry.time) : -1;
+      const end = Math.min(candles.length - 1, entryIndex >= 0 ? Math.max(entryIndex + 20, 69) : candles.length - 1);
+      scale.setVisibleLogicalRange({ from: end - 69, to: end + 3 });
+    } else {
+      scale.fitContent();
+    }
     return chart;
   }
 

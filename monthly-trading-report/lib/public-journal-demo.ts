@@ -5,6 +5,7 @@ import { compare, type Activity, type Journal } from "./snaptrade-preview";
 import { calculateGauge, type Candle } from "./market-gauge";
 import { calculateTradeExcursion } from "./trade-excursion";
 import { buildTradeMarketContext, type MarketArchive } from "./trade-market-context";
+import type { MarketTimeframe } from "./market-data";
 import type { TradeExecution, TradeLogEntry } from "./types";
 
 const marketDate = "2026-12-11";
@@ -128,18 +129,97 @@ export function demoReplay(stage: Stage) {
   return { stage, trade, pending: demoFills[stages.indexOf(stage) + 1] ?? null };
 }
 
-export function demoCandles(symbol: string, stage: Stage) {
+function demoDailyCandles(symbol: string, stage: Stage): Candle[] {
   const normalized = symbol.toUpperCase().replace(/^#/, "");
-  if (Object.hasOwn(marketSeries, normalized)) return marketSeries[normalized];
   const trades = demoData(stage).trades.filter(trade => trade.symbol.toUpperCase().replace(/^#/, "") === normalized);
-  const reference = trades[0]?.avgEntry || 100;
-  const salt = [...symbol].reduce((total, letter) => total + letter.charCodeAt(0), 0);
-  return Array.from({ length: 200 }, (_, index) => {
-    const date = new Date(Date.UTC(2026, 5, 1 + index)).toISOString().slice(0, 10);
-    const tradeFill = trades.flatMap(trade => trade.executions).find(fill => fill.date === date);
-    const close = Number((tradeFill?.price ?? reference * (0.85 + index / 900 + 0.03 * Math.sin((index + salt) / 7))).toFixed(2));
-    const open = Number((close * (1 + Math.sin(index + salt) / 140)).toFixed(2));
-    return { time: date, open, close, high: Math.max(open, close) * 1.014,
-      low: Math.min(open, close) * 0.986, volume: 1200000 + (index * 33017 + salt * 8311) % 700000 };
+  if (!trades.length && Object.hasOwn(marketSeries, normalized)) return marketSeries[normalized];
+
+  const fills = trades.filter(trade => trade.id !== "snaptrade-demo-net").flatMap(trade =>
+    trade.executions.map(fill => ({ date: fill.date, price: fill.price }))
+  );
+  if (normalized === "NET") {
+    fills.push(...demoFills.flatMap(fill => fill.date ? [{ date: fill.date, price: Number(fill.price) }] : []));
+  }
+  const pricesByDate = new Map<string, number[]>();
+  for (const { date, price } of fills) {
+    if (date && price > 0) pricesByDate.set(date, [...(pricesByDate.get(date) || []), price]);
+  }
+  const anchors = [...pricesByDate].map(([date, prices]) => ({
+    day: Date.parse(date) / 86400000, price: prices.reduce((sum, price) => sum + price, 0) / prices.length
+  })).sort((a, b) => a.day - b.day);
+
+  const salt = [...normalized].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+  const anchorPrice = anchors[0]?.price ?? 100;
+  const firstDate = new Date("2025-10-01T00:00:00Z");
+  const candles: Candle[] = [];
+  for (let date = firstDate; date <= marketClose; date.setUTCDate(date.getUTCDate() + 1)) {
+    const time = date.toISOString().slice(0, 10);
+    const prices = pricesByDate.get(time) || [];
+    if (!prices.length && (date.getUTCDay() === 0 || date.getUTCDay() === 6)) continue;
+    const day = date.getTime() / 86400000;
+    const rightIndex = anchors.findIndex(anchor => anchor.day >= day);
+    const left = rightIndex === -1 ? anchors.at(-1) : anchors[rightIndex - 1];
+    const right = rightIndex === -1 ? undefined : anchors[rightIndex];
+    const fraction = left && right ? (day - left.day) / (right.day - left.day) : 0;
+    const base = left && right
+      ? left.price * (right.price / left.price) ** fraction
+      : (left?.price ?? right?.price ?? anchorPrice);
+    const distance = Math.min(Math.abs(day - (left?.day ?? Infinity)), Math.abs(day - (right?.day ?? Infinity)));
+    const noise = 0.016 * Math.min(distance / 5, 1) * Math.sin((day + salt) / 3.4);
+    const close = Number((base * (1 + noise)).toFixed(2));
+    const previousClose = candles.at(-1)?.close ?? close;
+    const open = Number((previousClose * (1 + Math.sin(day + salt) * 0.002)).toFixed(2));
+    candles.push({ time, open, close, high: Math.max(open, close, ...prices) * 1.005,
+      low: Math.min(open, close, ...prices) * 0.995, volume: 1200000 + (day * 33017 + salt * 8311) % 700000 });
+  }
+  return candles;
+}
+
+function aggregateCandles(candles: Candle[], group: (candle: Candle) => string) {
+  const groups = new Map<string, Candle>();
+  for (const candle of candles) {
+    const key = group(candle);
+    const prior = groups.get(key);
+    groups.set(key, prior ? {
+      ...prior, high: Math.max(prior.high, candle.high), low: Math.min(prior.low, candle.low),
+      close: candle.close, volume: (prior.volume || 0) + (candle.volume || 0)
+    } : { ...candle });
+  }
+  return [...groups.values()];
+}
+
+function intradayCandles(days: Candle[]) {
+  const newYorkClock = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", timeZoneName: "shortOffset"
   });
+  return days.flatMap(day => {
+    const noon = new Date(day.time + "T16:00:00Z");
+    const zone = newYorkClock.formatToParts(noon).find(part => part.type === "timeZoneName")?.value;
+    const utcHour = zone === "GMT-4" ? 13 : 14;
+    const opening = Date.parse(day.time + `T${utcHour}:30:00Z`);
+    const closes = [day.open, day.low, (day.low + day.open) / 2, (day.open + day.close) / 2,
+      day.high, (day.high + day.close) / 2, day.close];
+    return closes.map((close, index): Candle => {
+      const open = closes[index - 1] ?? day.open;
+      return { time: new Date(opening + index * 3600000).toISOString(), open, close,
+        low: Math.min(open, close), high: Math.max(open, close), volume: (day.volume ?? 0) / closes.length };
+    });
+  });
+}
+
+export function demoCandles(symbol: string, stage: Stage, timeframe: MarketTimeframe = "1d"): Candle[] {
+  const days = demoDailyCandles(symbol, stage);
+  if (timeframe === "1d") return days;
+  if (timeframe === "1mo") return aggregateCandles(days, day => day.time.slice(0, 7));
+  if (timeframe === "1wk") return aggregateCandles(days, day => {
+    const monday = new Date(day.time);
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    return monday.toISOString().slice(0, 10);
+  });
+  const hours = intradayCandles(days.slice(-100));
+  if (timeframe === "1h") return hours;
+  const sessionGroups = new Map(hours.map((bar, index) => [
+    bar.time, bar.time.slice(0, 10) + (index % 7 < 4 ? "-open" : "-afternoon")
+  ]));
+  return aggregateCandles(hours, bar => sessionGroups.get(bar.time)!);
 }

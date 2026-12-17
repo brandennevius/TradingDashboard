@@ -31,3 +31,20 @@ export function nearestTradeCandleTime(targetDate: string, candleTimes: Time[]):
     ?? [...candleTimes].reverse().find(time => candleDay(time) < targetDate)
     ?? null;
 }
+
+
+/** Find the bar whose period contains the execution, including aggregated intervals. */
+export function tradePeriodCandleTime(targetDate: string, candleTimes: Time[], timeframe: string) {
+  if (!targetDate || !candleTimes.length || (timeframe !== "1wk" && timeframe !== "1mo")) {
+    return nearestTradeCandleTime(targetDate, candleTimes);
+  }
+  const week = (date: string) => {
+    const day = new Date(date);
+    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+    return day.getTime();
+  };
+  const samePeriod = (date: string) => timeframe === "1mo"
+    ? date.slice(0, 7) === targetDate.slice(0, 7)
+    : week(date) === week(targetDate);
+  return candleTimes.find(time => samePeriod(candleDay(time))) ?? nearestTradeCandleTime(targetDate, candleTimes);
+}

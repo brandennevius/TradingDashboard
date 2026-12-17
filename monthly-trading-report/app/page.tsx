@@ -5962,7 +5962,7 @@ export default function Home() {
             <article className="trade-detail-section trade-price-chart-section">
               <div className="trade-chart-heading">
                 <h3>{editTradeForm.symbol ? `${editTradeForm.symbol.toUpperCase()} execution chart` : "Execution chart"}</h3>
-                <span>Chart</span>
+                {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <small>Simulated prices</small>}
               </div>
               <TradePriceChart
                 symbol={editTradeForm.symbol}
