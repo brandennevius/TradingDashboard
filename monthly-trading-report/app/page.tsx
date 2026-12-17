@@ -6,6 +6,7 @@ import { chooseBrokerImportPortfolio } from "@/lib/broker-import-picker";
 
 import dynamic from "next/dynamic";
 import TradeMarketContext from "@/app/components/TradeMarketContext";
+import "@/app/trade-detail.css";
 import { CSSProperties, DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
@@ -1932,6 +1933,8 @@ export default function Home() {
     () => trades.find((trade) => trade.id === selectedTradeId) || null,
     [selectedTradeId, trades]
   );
+  const canEditSelectedTrade = Boolean(selectedTrade && user && selectedTrade.userId === user.id && !user.readOnly);
+  const readOnlyBrandenTrade = selectedTrade?.userId === "branden" && !canEditSelectedTrade;
   const selectedTradeNavigation = useMemo(() => {
     const existingTradeIds = new Set(trades.map((trade) => trade.id));
     const navigationIds = detailNavigationIds.filter((id) => existingTradeIds.has(id));
@@ -5226,6 +5229,12 @@ export default function Home() {
         >
           {selectedTrade.userId === "branden" && !isEmbeddedBrandenRoute() ? <BrandenSidebar activeHref="/journal/branden/trade-log" /> : null}
           <div className={selectedTrade.userId === "branden" && !isEmbeddedBrandenRoute() ? "branden-journal-content" : undefined}>
+          <div className="trade-log-header">
+            <div>
+              <p className="eyebrow">Trade detail</p>
+              <h2>#{selectedTrade.symbol}</h2>
+            </div>
+            <div className="trade-detail-header-actions">
           <div className="trade-detail-nav-layer" aria-hidden="false">
             <button
               className="trade-detail-nav-arrow trade-detail-nav-arrow-left"
@@ -5248,11 +5257,6 @@ export default function Home() {
               ›
             </button>
           </div>
-          <div className="trade-log-header">
-            <div>
-              <p className="eyebrow">Trade detail</p>
-              <h2>#{selectedTrade.symbol}</h2>
-            </div>
             <button
               className="trade-muted-button"
               type="button"
@@ -5274,9 +5278,16 @@ export default function Home() {
             >
               Back to {selectedTrade.userId === "branden" ? "Branden" : "Cam"} Log
             </button>
+            </div>
           </div>
 
-          <form className="trade-detail-layout" onSubmit={saveTradeEdit}>
+          <form
+            className={selectedTrade.userId === "branden" ? "trade-detail-layout branden-trade-detail" : "trade-detail-layout"}
+            onSubmit={event => {
+              if (canEditSelectedTrade) void saveTradeEdit(event);
+              else event.preventDefault();
+            }}
+          >
             <article className="trade-detail-hero">
               <div className="trade-detail-hero-summary">
                 <div className="trade-detail-hero-badges">
@@ -5363,13 +5374,10 @@ export default function Home() {
                       : "—"}
                   </strong>
                 </div>
-                <p>
-                  {isTradeExcursionLoading
-                    ? "Calculating from the execution path…"
-                    : selectedTradeExcursion
-                      ? `${selectedTradeExcursion.status === "ESTIMATED_PROXY" ? "Mapped estimate" : selectedTradeExcursion.status === "AVAILABLE" ? "Intraday calculation" : "Unavailable"} · ${selectedTradeExcursion.reason}`
-                      : "Excursion data is unavailable."}
-                </p>
+                {isTradeExcursionLoading ? <p role="status">Calculating excursion…</p>
+                  : selectedTradeExcursion?.status === "ESTIMATED_PROXY" ? <p title={selectedTradeExcursion.reason}>Estimated using a proxy instrument.</p>
+                  : selectedTradeExcursion?.status !== "AVAILABLE" ? <p title={selectedTradeExcursion?.reason}>Excursion data unavailable.</p>
+                  : null}
               </div>
             </article>
 
@@ -5378,9 +5386,8 @@ export default function Home() {
                 <article className="trade-detail-section">
                   <div className="trade-chart-heading">
                     <h3>Executions</h3>
-                    <span style={{ width: "auto", paddingInline: 8, whiteSpace: "nowrap" }}>{selectedTradeExecutions.length} {selectedTradeExecutions.length === 1 ? "fill" : "fills"}</span>
+                    <span className="trade-fill-count">{selectedTradeExecutions.length} {selectedTradeExecutions.length === 1 ? "fill" : "fills"}</span>
                   </div>
-                  <p>These are the broker executions that make up this trade.</p>
                   <div className="trade-execution-table-wrap">
                     <table className="trade-execution-table">
                       <thead>
@@ -5412,9 +5419,30 @@ export default function Home() {
 
               {selectedTrade.userId === "branden" ? <TradeMarketContext key={selectedTrade.id} tradeId={selectedTrade.id} updatedAt={selectedTrade.updatedAt} /> : null}
 
-              <article className="trade-detail-section">
+              {readOnlyBrandenTrade ? (
+                <article className="trade-detail-section trade-review-readout">
+                  <h3>Trade review</h3>
+                  <dl>
+                    {([
+                      ["Setup", editTradeForm.reviewSections.setup || primarySetupName(editTradeForm.setupTags)],
+                      ["Entry", editTradeForm.reviewSections.entry],
+                      ["Exit", editTradeForm.reviewSections.exit],
+                      ["What went well", editTradeForm.reviewSections.didRight],
+                      ["What to improve", editTradeForm.reviewSections.didWrong],
+                      ["General review", editTradeForm.reviewSections.general],
+                      ["Notes", editTradeForm.notes]
+                    ] as const).filter(([, value]) => value?.trim()).map(([label, value]) => (
+                      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                    ))}
+                  </dl>
+                  {!Object.values(editTradeForm.reviewSections).some(value => value?.trim()) && !editTradeForm.notes && !primarySetupName(editTradeForm.setupTags)
+                    ? <p>No review notes yet.</p>
+                    : null}
+                </article>
+              ) : (
+              <article className="trade-detail-section trade-fields-editor">
                 <div className="trade-section-heading-row">
-                  <h3>Trade Fields</h3>
+                  <h3>Trade details</h3>
                   <span className="trade-review-required-note">
                     <span className="review-required-marker">*</span> Required field
                   </span>
@@ -5424,15 +5452,15 @@ export default function Home() {
                     <h4>Trade</h4>
                     <div className="trade-form-grid">
                       <label>
-                        Asset name
-                        <input value={editTradeForm.symbol} disabled />
+                        <span>Symbol</span>
+                        <output>{editTradeForm.symbol}</output>
                       </label>
                       <label>
                         Side
                         <select
                           value={editTradeForm.side}
                           onChange={(event) => updateEditTradeField("side", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         >
                           <option value="LONG">Long</option>
                           <option value="SHORT">Short</option>
@@ -5444,7 +5472,7 @@ export default function Home() {
                           type="date"
                           value={editTradeForm.entryDate}
                           onChange={(event) => updateEditTradeField("entryDate", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5453,7 +5481,7 @@ export default function Home() {
                           type="date"
                           value={editTradeForm.exitDate}
                           onChange={(event) => updateEditTradeField("exitDate", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       {selectedTrade.userId === "cam" ? (
@@ -5464,7 +5492,7 @@ export default function Home() {
                               type="time"
                               value={editTradeForm.openTime}
                               onChange={(event) => updateEditTradeField("openTime", event.target.value)}
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                           <label>
@@ -5473,7 +5501,7 @@ export default function Home() {
                               type="time"
                               value={editTradeForm.closeTime}
                               onChange={(event) => updateEditTradeField("closeTime", event.target.value)}
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                         </>
@@ -5492,7 +5520,7 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.avgEntry)}
                           onChange={(event) => updateEditTradeField("avgEntry", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5503,18 +5531,18 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.exitPrice)}
                           onChange={(event) => updateEditTradeField("exitPrice", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
-                        {selectedTrade.importSource === "ibkr-flex-xml" ? "Manual stop — not verified with IBKR" : "Stop"}
+                        <span title={selectedTrade.importSource === "ibkr-flex-xml" ? "Manual stop, unverified by IBKR" : undefined}>Stop</span>
                         <input
                           type="number"
                           step="any"
                           inputMode="decimal"
                           value={String(editTradeForm.stopPrice)}
                           onChange={(event) => updateEditTradeField("stopPrice", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5525,7 +5553,7 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.takeProfitPrice)}
                           onChange={(event) => updateEditTradeField("takeProfitPrice", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                     </div>
@@ -5535,25 +5563,25 @@ export default function Home() {
                     <h4>Risk &amp; result</h4>
                     <div className="trade-form-grid">
                       <label>
-                        Number of shares
+                        Shares
                         <input
                           type="number"
                           step="any"
                           inputMode="decimal"
                           value={String(editTradeForm.shares)}
                           onChange={(event) => updateEditTradeField("shares", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
-                        Risk $ <span className="review-required-marker" title="Required field">*</span>
+                        <span>Risk $ <span className="review-required-marker" title="Required field">*</span></span>
                         <input
                           type="number"
                           step="any"
                           inputMode="decimal"
                           value={String(editTradeForm.risk)}
                           onChange={(event) => updateEditTradeField("risk", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5564,7 +5592,7 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.pnl)}
                           onChange={(event) => updateEditTradeField("pnl", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5575,7 +5603,7 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.commission)}
                           onChange={(event) => updateEditTradeField("commission", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label>
@@ -5586,11 +5614,11 @@ export default function Home() {
                           inputMode="decimal"
                           value={String(editTradeForm.usedMargin)}
                           onChange={(event) => updateEditTradeField("usedMargin", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
-                      {selectedTrade.userId === user.id ? (
-                        <div className="trade-inline-actions trade-form-wide">
+                      {canEditSelectedTrade ? (
+                        <div className="trade-inline-actions trade-fields-tools">
                           <button
                             className="trade-muted-button"
                             type="button"
@@ -5619,11 +5647,11 @@ export default function Home() {
                     <h4>Review</h4>
                     <div className="trade-form-grid trade-review-field-grid">
                       <label>
-                        Setup <span className="review-required-marker" title="Required to clear Needs Review">*</span>
+                        <span>Setup <span className="review-required-marker" title="Required to clear Needs Review">*</span></span>
                         <select
                           value={primarySetupName(editTradeForm.setupTags)}
                           onChange={(event) => updateTradeSetupTags("edit", event.target.value)}
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         >
                           {setupAssignmentOptions(primarySetupName(editTradeForm.setupTags)).map((option) => (
                             <option key={option || "__none__"} value={option}>
@@ -5633,17 +5661,17 @@ export default function Home() {
                         </select>
                       </label>
                       <label>
-                        Grade <span className="review-required-marker" title="A manual or calculated grade is required to clear Needs Review">*</span>
+                        <span>Grade <span className="review-required-marker" title="A manual or calculated grade is required to clear Needs Review">*</span></span>
                         <input
                           value={editTradeForm.manualGrade}
                           onChange={(event) => updateEditTradeField("manualGrade", event.target.value)}
                           placeholder="A, B+, C"
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                       <label className="trade-form-wide">
                         Mistake
-                        {renderMistakeTagField("edit", editTradeForm.mistakeTags, selectedTrade.userId !== user.id)}
+                        {renderMistakeTagField("edit", editTradeForm.mistakeTags, !canEditSelectedTrade)}
                       </label>
                       {selectedTrade.userId === "cam" ? (
                         <>
@@ -5654,7 +5682,7 @@ export default function Home() {
                               value={editTradeForm.portfolioTag}
                               onChange={(event) => updateEditTradeField("portfolioTag", event.target.value)}
                               placeholder="Main, IRA, Cash"
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                           <label>
@@ -5663,7 +5691,7 @@ export default function Home() {
                               value={editTradeForm.emotion}
                               onChange={(event) => updateEditTradeField("emotion", event.target.value)}
                               placeholder="Calm, rushed, not entered"
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                           <label>
@@ -5672,7 +5700,7 @@ export default function Home() {
                               value={editTradeForm.tradeQuality}
                               onChange={(event) => updateEditTradeField("tradeQuality", event.target.value)}
                               placeholder="A+ thesis, chased, late exit"
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                           <label>
@@ -5681,7 +5709,7 @@ export default function Home() {
                               value={editTradeForm.customTags}
                               onChange={(event) => updateEditTradeField("customTags", event.target.value)}
                               placeholder="Earnings, Morning"
-                              disabled={selectedTrade.userId !== user.id}
+                              disabled={!canEditSelectedTrade}
                             />
                           </label>
                           <label>
@@ -5691,7 +5719,7 @@ export default function Home() {
                               accept="image/*"
                               multiple
                               onChange={(event) => { void attachEditTradeScreenshots(event.target.files); event.currentTarget.value = ""; }}
-                              disabled={selectedTrade.userId !== user.id || screenshotUpload.busy}
+                              disabled={!canEditSelectedTrade || screenshotUpload.busy}
                             />
                           </label>
                         </>
@@ -5710,7 +5738,7 @@ export default function Home() {
                             )
                           }
                           placeholder="https://www.tradingview.com/x/..."
-                          disabled={selectedTrade.userId !== user.id}
+                          disabled={!canEditSelectedTrade}
                         />
                       </label>
                     </div>
@@ -5734,7 +5762,7 @@ export default function Home() {
                         rows={2}
                         value={editTradeForm.reviewSections[key]}
                         onChange={(event) => updateTradeReviewField("edit", key, event.target.value)}
-                        disabled={selectedTrade.userId !== user.id}
+                        disabled={!canEditSelectedTrade}
                       />
                     </label>
                   ))}
@@ -5746,13 +5774,15 @@ export default function Home() {
                         rows={3}
                         value={editTradeForm.notes}
                         onChange={(event) => updateEditTradeField("notes", event.target.value)}
-                        disabled={selectedTrade.userId !== user.id}
+                        disabled={!canEditSelectedTrade}
                       />
                     </label>
                   ) : null}
                 </div>
               </article>
+              )}
 
+              {!readOnlyBrandenTrade || editTradeForm.screenshots.length > 0 || editTradeForm.chartLinks.length > 0 ? (
                 <article
                   className={`trade-detail-section trade-image-dropzone${isDraggingScreenshot ? " is-dragging" : ""}`}
                   aria-label="Trade screenshots"
@@ -5760,14 +5790,14 @@ export default function Home() {
                   onDragEnter={event => {
                     if (!event.dataTransfer.types.includes("Files")) return;
                     event.preventDefault();
-                    if (selectedTrade.userId !== user.id || user.readOnly || screenshotUploadLock.current) return;
+                    if (!canEditSelectedTrade || screenshotUploadLock.current) return;
                     screenshotDragDepth.current++;
                     setIsDraggingScreenshot(true);
                   }}
                   onDragOver={event => {
                     if (!event.dataTransfer.types.includes("Files")) return;
                     event.preventDefault();
-                    event.dataTransfer.dropEffect = selectedTrade.userId === user.id && !user.readOnly && !screenshotUploadLock.current ? "copy" : "none";
+                    event.dataTransfer.dropEffect = canEditSelectedTrade && !screenshotUploadLock.current ? "copy" : "none";
                   }}
                   onDragLeave={event => {
                     event.preventDefault();
@@ -5784,10 +5814,10 @@ export default function Home() {
                 >
                   <div className="trade-section-heading-row">
                     <h3>Screenshots</h3>
-                    <span className="trade-review-required-note">
-                      <span className="review-required-marker">*</span> at least one screenshot required
-                    </span>
-	                  {selectedTrade.userId === user.id ? (
+                    {canEditSelectedTrade && <span className="trade-review-required-note">
+                      <span className="review-required-marker">*</span> Required for review
+                    </span>}
+	                  {canEditSelectedTrade ? (
 	                    <label className="trade-screenshot-upload">
 	                      Upload
 	                      <input
@@ -5803,7 +5833,7 @@ export default function Home() {
 	                    </label>
 	                  ) : null}
 	                </div>
-                  {selectedTrade.userId === user.id && !user.readOnly ? (
+                  {canEditSelectedTrade ? (
                     <p className="trade-image-drop-hint">{isDraggingScreenshot ? "Drop images to upload and save" : "Drag image files here to upload and save, or click Upload. Up to 3.5 MB each."}</p>
                   ) : null}
                   {screenshotUpload.tradeId === selectedTrade.id && screenshotUpload.message ? (
@@ -5831,7 +5861,7 @@ export default function Home() {
                           />
                           <span>View full screen</span>
                         </button>
-                        {selectedTrade.userId === user.id ? (
+                        {canEditSelectedTrade ? (
                           <button
                             className="trade-danger-button"
                             type="button"
@@ -5858,7 +5888,7 @@ export default function Home() {
                           />
                           <span>Open chart link</span>
                         </a>
-                        {selectedTrade.userId === user.id ? (
+                        {canEditSelectedTrade ? (
                           <button
                             className="trade-danger-button"
                             type="button"
@@ -5879,13 +5909,26 @@ export default function Home() {
                   <p>No screenshots or chart links attached.</p>
                 )}
               </article>
+              ) : null}
 
-              {renderChecklistEditor("edit", editTradeForm, selectedTrade.userId !== user.id)}
+              {readOnlyBrandenTrade ? editTradeForm.checklistItems.length > 0 && (
+                <article className="trade-detail-section trade-criteria-readout">
+                  <h3>Setup criteria</h3>
+                  <dl>
+                    {editTradeForm.checklistItems.map(item => (
+                      <div key={item.id}>
+                        <dt>{item.criteria}</dt>
+                        <dd>{item.inputType === "points" ? item.score ?? 0 : item.met ? item.points : 0} / {item.points}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </article>
+              ) : renderChecklistEditor("edit", editTradeForm, !canEditSelectedTrade)}
             </div>
 
             <aside className="trade-detail-aside">
               <article>
-                <h3>Execution</h3>
+                <h3>Execution details</h3>
                 <dl>
 	                  <div>
 	                    <dt>Avg entry</dt>
@@ -5922,10 +5965,11 @@ export default function Home() {
                 </dl>
               </article>
 
-              <article>
-	                <h3>Tags</h3>
-	                {renderCustomTagField("edit", editTradeForm.customTags, selectedTrade.userId !== user.id)}
-              </article>
+              {canEditSelectedTrade ? (
+                <article><h3>Tags</h3>{renderCustomTagField("edit", editTradeForm.customTags)}</article>
+              ) : splitTags(editTradeForm.customTags).length > 0 ? (
+                <article><h3>Tags</h3><p>{splitTags(editTradeForm.customTags).join(", ")}</p></article>
+              ) : null}
 
               <article>
                 <h3>Ownership</h3>
@@ -5939,7 +5983,7 @@ export default function Home() {
                     <dd>{new Date(selectedTrade.createdAt).toLocaleDateString("en-US")}</dd>
                   </div>
                 </dl>
-	                {selectedTrade.userId === user.id ? (
+	                {canEditSelectedTrade ? (
                   <div className="trade-detail-actions">
                     <button type="submit" disabled={screenshotUpload.busy}>Save changes</button>
                     <button className="trade-muted-button" type="button" disabled={screenshotUpload.busy} onClick={() => setEditTradeForm(tradeToForm(selectedTrade, setupTemplates))}>
