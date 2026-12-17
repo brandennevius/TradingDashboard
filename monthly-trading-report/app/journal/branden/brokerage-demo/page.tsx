@@ -123,7 +123,7 @@ export default function BrokerageDemo() {
               <div><strong>Next fill</strong><span>Sell {data.pending.units} shares at {dollars.format(Number(data.pending.price))}</span></div>
             </>}
             {data?.stage === "closed" && <strong>Position closed. Both exits are recorded in the journal.</strong>}
-            {data && currentStage > 0 && <button type="button" className="reviewer-secondary" disabled={pending} onClick={() => replay("reset")}>Reset</button>}
+            {data && <button type="button" className="reviewer-secondary" disabled={pending} onClick={() => replay("reset")}>Reset demo</button>}
           </div>
         </section>
 

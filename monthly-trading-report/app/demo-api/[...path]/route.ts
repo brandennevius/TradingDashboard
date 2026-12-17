@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
+import { applyDemoTradeEdits, demoTradeEditsCookie, readDemoTradeEdits, saveDemoTradeEdits } from "@/lib/demo-trade-edits";
 import { marketTimeframe } from "@/lib/market-data";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
 import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
@@ -36,6 +37,11 @@ export async function GET(request: NextRequest, context: Context) {
   if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
   const path = (await context.params).path.join("/");
   const stage = demoStage(request.cookies.get(demoCookie)?.value);
+  const edits = readDemoTradeEdits(request.cookies.get(demoTradeEditsCookie)?.value);
+  const journal = () => {
+    const data = demoData(stage);
+    return { ...data, trades: data.trades.map(trade => applyDemoTradeEdits(trade, edits)) };
+  };
   switch (path) {
     case "demo/snaptrade/status": return respond({
       available: Boolean(demoOAuthConfig(request.nextUrl.origin)),
@@ -45,11 +51,14 @@ export async function GET(request: NextRequest, context: Context) {
     case "snaptrade/exposure": {
       const data = demoData(stage);
       const now = new Date().toISOString();
+      const journalTrades = journal().trades;
       return respond(data.portfolios.map((portfolio,index) => {
         const trades = data.trades.filter(t => t.portfolioTag === portfolio && !t.hidden && t.groupRole !== "child");
-        const pnl = trades.reduce((sum,t) => sum + Number(t.pnl || 0),0);
+        const brokerPnl = trades.reduce((sum,t) => sum + Number(t.pnl || 0),0);
+        const pnl = journalTrades.filter(t => t.portfolioTag === portfolio && !t.hidden && t.groupRole !== "child")
+          .reduce((sum,t) => sum + Number(t.pnl || 0),0);
         const invested = trades.filter(t => t.status === "OPEN").reduce((sum,t) => sum + Math.abs(t.shares * t.avgEntry),0);
-        const equity = (index ? 75000 : 100000) + pnl;
+        const equity = (index ? 75000 : 100000) + brokerPnl;
         const cash = equity - invested;
         return { portfolio, pnl, authorization:"Simulated · read-only", lastSync:now, failure:null, review:null,
           snapshot:{ equity, cash, invested, buyingPower:Math.max(0,cash)*(index ? 1 : 2), asOf:now, positionsAsOf:now, differences:[] } };
@@ -66,9 +75,9 @@ export async function GET(request: NextRequest, context: Context) {
     case "journal/branden/calendar":
     case "journal/branden/benchmark":
     case "journal/branden/equity-history":
-      return respond(demoData(stage));
+      return respond(journal());
     case "public/branden-open-positions": {
-      const data = demoData(stage);
+      const data = journal();
       return respond({ ...data, trades: data.trades.filter(trade => trade.status === "OPEN") });
     }
     case "settings/branden-columns": return respond({});
@@ -79,7 +88,7 @@ export async function GET(request: NextRequest, context: Context) {
     case "settings/market-cycle": return respond({ entries: [] });
     case "watchlists": return respond({ watchlists: [] });
     case "journal/branden/exit-analysis": {
-      const data = demoData(stage);
+      const data = journal();
       const summary = await summarizeJournalExits(request.nextUrl, data.trades.filter(trade => trade.exitDate),
         async symbols => ({ candles: new Map(symbols.map(symbol => [symbol, demoCandles(symbol, stage)])), failed: new Set() }));
       return respond({ user: data.user, ...summary });
@@ -87,7 +96,7 @@ export async function GET(request: NextRequest, context: Context) {
     case "journal/branden/market-context": {
       const id = request.nextUrl.searchParams.get("tradeId");
       if (!id) return respond({ contexts: {} });
-      const trade = demoData(stage).trades.find(trade => trade.id === id);
+      const trade = journal().trades.find(trade => trade.id === id);
       return trade ? respond({ context: demoMarketContext(trade), warning: "Market history uses sample data." })
         : respond({ error: "Trade not found." }, 404);
     }
@@ -95,7 +104,7 @@ export async function GET(request: NextRequest, context: Context) {
     default: {
       const excursion = /^trades\/([^/]+)\/excursion$/.exec(path);
       if (excursion) {
-        const trade = demoData(stage).trades.find(trade => trade.id === excursion[1]);
+        const trade = journal().trades.find(trade => trade.id === excursion[1]);
         return trade ? respond({ excursion: demoExcursion(trade, stage) }) : respond({ error: "Trade not found." }, 404);
       }
       if (path.startsWith("market-data/")) return respond({
@@ -127,6 +136,28 @@ export async function POST(request: NextRequest, context: Context) {
   }
   const stage = body.action === "reset" ? "open" : stages[Math.min(stages.indexOf(current) + 1, stages.length - 1)];
   const response = respond(demoReplay(stage));
-  response.cookies.set(demoCookie, stage, { path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
+  const cookieOptions = { path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:" } as const;
+  response.cookies.set(demoCookie, stage, cookieOptions);
+  if (body.action === "reset") response.cookies.set(demoTradeEditsCookie, "", { ...cookieOptions, maxAge: 0 });
+  return response;
+}
+
+export async function PUT(request: NextRequest, context: Context) {
+  if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
+  if (request.headers.get("origin") !== request.nextUrl.origin) return respond({ error: "Invalid origin." }, 403);
+  const path = (await context.params).path;
+  if (path.length !== 2 || path[0] !== "trades") return respond({ error: "Not found." }, 404);
+  const stage = demoStage(request.cookies.get(demoCookie)?.value);
+  const trade = demoData(stage).trades.find(candidate => candidate.id === path[1]);
+  if (!trade) return respond({ error: "Sample trade not found." }, 404);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ error: "Invalid trade edit." }, 400);
+  const edits = readDemoTradeEdits(request.cookies.get(demoTradeEditsCookie)?.value);
+  const saved = saveDemoTradeEdits(trade, edits, body);
+  if (!saved) return respond({ error: "This demo session has too many saved edits. Shorten the notes or restore a sample trade." }, 413);
+  const response = respond({ trade: saved.trade });
+  response.cookies.set(demoTradeEditsCookie, saved.value, {
+    path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:"
+  });
   return response;
 }

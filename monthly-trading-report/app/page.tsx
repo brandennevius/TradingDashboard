@@ -680,7 +680,8 @@ function calculateTradeMetrics(input: TradeFormState) {
   const shares = numberValue(input.shares);
   const risk = numberValue(input.risk);
   const hasPricedExecution = Boolean(input.exitDate && avgEntry && exitPrice && shares);
-  const hasRealizedPartialExit = hasPartialExitTag(splitTags(input.customTags));
+  const hasRealizedPartialExit = hasPartialExitTag(splitTags(input.customTags)) ||
+    (process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && input.executions?.some(fill => fill.type === "EXIT"));
   const direction = input.side === "LONG" ? 1 : -1;
   const fallbackPnl = numberValue(input.pnl);
   const shouldTrustStoredPnl = Boolean(input.importSource);
@@ -1933,7 +1934,9 @@ export default function Home() {
     () => trades.find((trade) => trade.id === selectedTradeId) || null,
     [selectedTradeId, trades]
   );
-  const canEditSelectedTrade = Boolean(selectedTrade && user && selectedTrade.userId === user.id && !user.readOnly);
+  const isSampleTradeEditor = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && selectedTrade?.userId === "branden";
+  const canEditSelectedTrade = Boolean(selectedTrade && user && selectedTrade.userId === user.id && (!user.readOnly || isSampleTradeEditor));
+  const canManageSelectedTrade = canEditSelectedTrade && !isSampleTradeEditor;
   const readOnlyBrandenTrade = selectedTrade?.userId === "branden" && !canEditSelectedTrade;
   const selectedTradeNavigation = useMemo(() => {
     const existingTradeIds = new Set(trades.map((trade) => trade.id));
@@ -4039,7 +4042,7 @@ export default function Home() {
 
     setStatus("Saving trade...");
 
-    if (editTradeForm.portfolioTag.trim() && !savedPortfolios.includes(editTradeForm.portfolioTag.trim())) {
+    if (!isSampleTradeEditor && editTradeForm.portfolioTag.trim() && !savedPortfolios.includes(editTradeForm.portfolioTag.trim())) {
       const savedPortfolioList = await saveBrandenPortfolios([...savedPortfolios, editTradeForm.portfolioTag.trim()]);
 
       if (!savedPortfolioList) {
@@ -4059,8 +4062,23 @@ export default function Home() {
       return;
     }
 
-    setStatus(`${editTradeForm.symbol.toUpperCase()} trade updated.`);
+    setStatus(isSampleTradeEditor ? "Sample trade saved in this browser." : `${editTradeForm.symbol.toUpperCase()} trade updated.`);
     await loadTrades();
+  }
+
+  async function restoreSampleTrade() {
+    if (!selectedTrade || !isSampleTradeEditor) return;
+    setStatus("Restoring sample trade…");
+    try {
+      const response = await fetch(`/api/trades/${encodeURIComponent(selectedTrade.id)}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true })
+      });
+      if (!response.ok) throw new Error("Could not restore the sample trade.");
+      await loadTrades();
+      setStatus("Sample trade restored.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not restore the sample trade.");
+    }
   }
 
   async function removeTrade(trade: TradeLogEntry) {
@@ -5447,6 +5465,7 @@ export default function Home() {
                     <span className="review-required-marker">*</span> Required field
                   </span>
                 </div>
+                {isSampleTradeEditor && <p>Try manual edits on this sample. Changes stay in this browser’s demo session.</p>}
                 <div className="trade-form-groups">
                   <div className="trade-field-block">
                     <h4>Trade</h4>
@@ -5724,7 +5743,7 @@ export default function Home() {
                           </label>
                         </>
                       ) : null}
-                      <label className="trade-form-wide">
+                      {!isSampleTradeEditor && <label className="trade-form-wide">
                         Chart links (optional)
                         <input
                           value={editTradeForm.chartLinks.join(", ")}
@@ -5740,7 +5759,7 @@ export default function Home() {
                           placeholder="https://www.tradingview.com/x/..."
                           disabled={!canEditSelectedTrade}
                         />
-                      </label>
+                      </label>}
                     </div>
                   </div>
                 </div>
@@ -5782,7 +5801,7 @@ export default function Home() {
               </article>
               )}
 
-              {!readOnlyBrandenTrade || editTradeForm.screenshots.length > 0 || editTradeForm.chartLinks.length > 0 ? (
+              {canManageSelectedTrade || editTradeForm.screenshots.length > 0 || editTradeForm.chartLinks.length > 0 ? (
                 <article
                   className={`trade-detail-section trade-image-dropzone${isDraggingScreenshot ? " is-dragging" : ""}`}
                   aria-label="Trade screenshots"
@@ -5790,14 +5809,14 @@ export default function Home() {
                   onDragEnter={event => {
                     if (!event.dataTransfer.types.includes("Files")) return;
                     event.preventDefault();
-                    if (!canEditSelectedTrade || screenshotUploadLock.current) return;
+                    if (!canManageSelectedTrade || screenshotUploadLock.current) return;
                     screenshotDragDepth.current++;
                     setIsDraggingScreenshot(true);
                   }}
                   onDragOver={event => {
                     if (!event.dataTransfer.types.includes("Files")) return;
                     event.preventDefault();
-                    event.dataTransfer.dropEffect = canEditSelectedTrade && !screenshotUploadLock.current ? "copy" : "none";
+                    event.dataTransfer.dropEffect = canManageSelectedTrade && !screenshotUploadLock.current ? "copy" : "none";
                   }}
                   onDragLeave={event => {
                     event.preventDefault();
@@ -5814,10 +5833,10 @@ export default function Home() {
                 >
                   <div className="trade-section-heading-row">
                     <h3>Screenshots</h3>
-                    {canEditSelectedTrade && <span className="trade-review-required-note">
+                    {canManageSelectedTrade && <span className="trade-review-required-note">
                       <span className="review-required-marker">*</span> Required for review
                     </span>}
-	                  {canEditSelectedTrade ? (
+	                  {canManageSelectedTrade ? (
 	                    <label className="trade-screenshot-upload">
 	                      Upload
 	                      <input
@@ -5833,7 +5852,7 @@ export default function Home() {
 	                    </label>
 	                  ) : null}
 	                </div>
-                  {canEditSelectedTrade ? (
+                  {canManageSelectedTrade ? (
                     <p className="trade-image-drop-hint">{isDraggingScreenshot ? "Drop images to upload and save" : "Drag image files here to upload and save, or click Upload. Up to 3.5 MB each."}</p>
                   ) : null}
                   {screenshotUpload.tradeId === selectedTrade.id && screenshotUpload.message ? (
@@ -5861,7 +5880,7 @@ export default function Home() {
                           />
                           <span>View full screen</span>
                         </button>
-                        {canEditSelectedTrade ? (
+                        {canManageSelectedTrade ? (
                           <button
                             className="trade-danger-button"
                             type="button"
@@ -5888,7 +5907,7 @@ export default function Home() {
                           />
                           <span>Open chart link</span>
                         </a>
-                        {canEditSelectedTrade ? (
+                        {canManageSelectedTrade ? (
                           <button
                             className="trade-danger-button"
                             type="button"
@@ -5989,12 +6008,12 @@ export default function Home() {
                     <button className="trade-muted-button" type="button" disabled={screenshotUpload.busy} onClick={() => setEditTradeForm(tradeToForm(selectedTrade, setupTemplates))}>
                       Reset changes
                     </button>
-                    <button className="trade-muted-button" type="button" onClick={() => updateTradeVisibility([selectedTrade], true)}>
-                      Hide trade
-                    </button>
-                    <button className="trade-danger-button" type="button" onClick={() => removeTrade(selectedTrade)}>
-                      Delete trade
-                    </button>
+                    {isSampleTradeEditor ? (
+                      <button className="trade-muted-button" type="button" onClick={() => void restoreSampleTrade()}>Restore sample</button>
+                    ) : <>
+                      <button className="trade-muted-button" type="button" onClick={() => updateTradeVisibility([selectedTrade], true)}>Hide trade</button>
+                      <button className="trade-danger-button" type="button" onClick={() => removeTrade(selectedTrade)}>Delete trade</button>
+                    </>}
                     {status ? <span className="status">{status}</span> : null}
                   </div>
 	                ) : (
