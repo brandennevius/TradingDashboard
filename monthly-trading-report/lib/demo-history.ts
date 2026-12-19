@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sandboxJournal, sandboxTrade, type SandboxDataset } from "./demo-sandbox";
-import { historyRange, reconstructHistory, renderHistory, HistoryError, type HistoryRange } from "./snaptrade-history";
+import { historyRange, reconstructHistory, sandboxInvestmentKinds, renderHistory, HistoryError, type HistoryRange } from "./snaptrade-history";
 import { HISTORICAL_PORTFOLIO_PREFIX } from "./historical-portfolio";
 import type { TradeLogEntry } from "./types";
 
@@ -40,7 +40,7 @@ function encode(state: State) {
 
 function report(value: Spec, dataset: SandboxDataset) {
   const rows = (dataset.accounts.find(a=>a.key===value.account)?.transactions || []).filter(row=>row.date && row.date.slice(0,10)<=value.end);
-  return {...reconstructHistory(rows,value.account,value),total:rows.length,activity:rows};
+  return {...reconstructHistory(rows,value.account,value,sandboxInvestmentKinds),total:rows.length,activity:rows};
 }
 
 export function previewDemoHistory(state: State, request: unknown, dataset: SandboxDataset) {

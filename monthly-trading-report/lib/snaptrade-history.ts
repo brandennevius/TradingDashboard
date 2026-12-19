@@ -55,7 +55,7 @@ export async function readHistory(id: string, token: string, end: string, reques
 
 // Calculate a complete long lifecycle using weighted average cost and entry fees.
 // UTC dates are preserved. Opposite-side fills with an identical timestamp require review.
-function closedTrade(fills: Activity[], symbol: string, key: string): ReturnType<typeof proposals>[number] | null {
+function longCycle(fills: Activity[], symbol: string, key: string) {
   const executions: TradeExecution[] = [];
   let quantity = 0, basis = 0, entryFees = 0, bought = 0, cost = 0, proceeds = 0, fees = 0;
   for (const [i, fill] of fills.entries()) {
@@ -77,14 +77,18 @@ function closedTrade(fills: Activity[], symbol: string, key: string): ReturnType
     const timestamp = new Date(instant(fill.date!));
     executions.push({ id, sourceKey: "snaptrade:"+id, source: "snaptrade", type: buy ? "ENTRY" : "EXIT", side: "LONG", date: timestamp.toISOString().slice(0,10), time: "", shares, price, commission, pnl });
   }
-  if (quantity || !bought) return null;
-  const pnl = round(proceeds-cost-fees);
-  return { symbol, executions, shares: round(bought), entry: round(cost/bought), exit: round(proceeds/bought), start: executions[0].date, end: executions.at(-1)!.date, fees: round(fees), pnl, status: pnl > 0 ? "WIN" : pnl < 0 ? "LOSS" : "BREAKEVEN", percent: round(pnl/cost*100) };
+  if (!bought) return null;
+  const pnl = quantity ? round(executions.reduce((sum, execution) => sum + execution.pnl, 0)) : round(proceeds-cost-fees);
+  return { symbol, executions, quantity, remainingBasis: quantity ? basis / quantity : 0,
+    shares: round(bought), entry: round(cost/bought), exit: bought>quantity ? round(proceeds/(bought-quantity)) : 0,
+    start: executions[0].date, end: quantity ? "" : executions.at(-1)!.date,
+    fees: round(fees), pnl, status: quantity ? "OPEN" : pnl > 0 ? "WIN" : pnl < 0 ? "LOSS" : "BREAKEVEN", percent: round(pnl/cost*100) };
 }
 
 // Reconstruct independently closed long cycles.
 // A leading sell, split, unsupported fill, or ambiguous lifecycle excludes that symbol.
-export function reconstructHistory(rows: Activity[], key: string, range: Pick<HistoryRange, "start" | "end">) {
+export const sandboxInvestmentKinds = ["stock", "etf", "crypto", "mutualfund"] as const;
+export function reconstructHistory(rows: Activity[], key: string, range: Pick<HistoryRange, "start" | "end">, kinds: readonly string[] = ["stock","etf"]) {
   const groups = new Map<string, Activity[]>();
   const unsupported = new Set<string>();
   for (const row of rows) {
@@ -100,12 +104,13 @@ export function reconstructHistory(rows: Activity[], key: string, range: Pick<Hi
   }
   const trades: ReturnType<typeof proposals> = [];
   const review: string[] = [];
+  const openCycles = new Map<string, NonNullable<ReturnType<typeof longCycle>>>();
   let outsideRange = 0;
   for (const [symbol, fills] of groups) {
     const identities = fills.map(fill => activityId(key, fill));
     if (unsupported.has(symbol) || new Set(identities).size !== fills.length ||
         fills.some(fill => !fill.date || !day(fill.date.slice(0, 10)) || !Number.isFinite(instant(fill.date)) || new Date(instant(fill.date)).toISOString().slice(0, 10) > range.end ||
-          !["stock", "etf"].includes(fill.instrument?.kind || "") || fill.instrument?.currency !== "USD" ||
+          !kinds.includes(fill.instrument?.kind || "") || fill.instrument?.currency !== "USD" ||
           !Number.isFinite(Number(fill.units)) || Number(fill.units) === 0 || !Number.isFinite(Number(fill.price)) || Number(fill.price) <= 0 ||
           fill.fee == null || !Number.isFinite(Number(fill.fee)) || Number(fill.fee) < 0)) {
       review.push(symbol); continue;
@@ -119,17 +124,24 @@ export function reconstructHistory(rows: Activity[], key: string, range: Pick<Hi
       cycle.push(fill);
       if (quantity < 0) { invalid = true; break; }
       if (quantity !== 0) continue;
-      const candidate = closedTrade(cycle, symbol, key);
-      if (!candidate) { invalid = true; break; }
-      if (!range.start || candidate.start >= range.start) candidates.push(candidate);
+      const candidate = longCycle(cycle, symbol, key);
+      if (!candidate || candidate.quantity) { invalid = true; break; }
+      if (!range.start || candidate.start >= range.start) {
+        const {quantity: _quantity,remainingBasis: _basis,...trade}=candidate;
+        candidates.push(trade);
+      }
       else outsideRange++;
       cycle = [];
     }
     if (invalid) { review.push(symbol); continue; }
-    if (cycle.length) review.push(symbol + " (open at end date)");
+    if (cycle.length) {
+      review.push(symbol + " (open at end date)");
+      const open=longCycle(cycle,symbol,key);
+      if(open && open.quantity>0)openCycles.set(symbol,open);
+    }
     trades.push(...candidates);
   }
-  return { trades: trades.sort((a, b) => a.start.localeCompare(b.start)), review, outsideRange };
+  return { trades: trades.sort((a, b) => a.start.localeCompare(b.start)), review, outsideRange, openCycles };
 }
 
 async function prepareHistory(db: Pool) {
@@ -200,7 +212,7 @@ export function renderHistory(report: Awaited<ReturnType<typeof historyPreview>>
     ${simulated ? "<p>SnapTrade Sandbox transaction history. This import is local to your demo session.</p>" : ""}
     <p>${escape(range.start || coverage.first || "Earliest available")} through ${range.end} UTC · ${total} transactions examined</p>
     <p><strong>${trades.length} closed trades</strong> · $${netPnl} net P&amp;L · ${outsideRange} earlier closed trades excluded</p>
-    <p>Available history: ${escape(coverage.first || "Unknown")} through ${escape(coverage.last || "Unknown")}. Only complete USD stock and ETF long cycles are imported. Verify the opening position was flat in the available history. Account-level cash transfers and historical equity are excluded. Missing fills, shorts, ambiguous timestamps, open positions and unsupported activity require review.</p>
+    <p>Available history: ${escape(coverage.first || "Unknown")} through ${escape(coverage.last || "Unknown")}. Only complete USD ${simulated ? "stock, ETF, crypto and mutual fund" : "stock and ETF"} long cycles are imported. Verify the opening position was flat in the available history. Account-level cash transfers and historical equity are excluded. Missing fills, shorts, ambiguous timestamps, open positions and unsupported activity require review.</p>
     ${review.length ? `<p><strong>Review:</strong> ${escape(review.join(", "))}</p>` : ""}
     ${trades.length || !simulated ? `<div class="table"><table><thead><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Shares</th><th>Entry price</th><th>Exit price</th><th>Net P&amp;L</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
     ${action}

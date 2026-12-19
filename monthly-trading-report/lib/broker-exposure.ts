@@ -38,7 +38,7 @@ function usd(rows: Money[] | null) {
   if (!Array.isArray(rows) || rows.length !== 1 || rows[0].currency !== "USD") return null;
   return decimal(rows[0].amount);
 }
-export function snapshot(balances: Balances, positions: { results: Position[]; data_freshness?: { as_of?: string } }, journal: Map<string, number>): Snapshot {
+export function snapshot(balances: Balances, positions: { results: Position[]; data_freshness?: { as_of?: string } }, journal: Map<string, number>, kinds: readonly string[] = ["stock","etf"]): Snapshot {
   let gross = 0;
   let complete = true;
   const quantities = new Map<string, number>();
@@ -48,7 +48,7 @@ export function snapshot(balances: Balances, positions: { results: Position[]; d
     const units = decimal(position.units);
     const price = decimal(position.price);
     const symbol = position.instrument.symbol?.toUpperCase();
-    if (!symbol || units == null || !["stock","etf"].includes(position.instrument.kind)) {
+    if (!symbol || units == null || !kinds.includes(position.instrument.kind)) {
       complete = false;
       differences.push((symbol || "Unknown position") + " · unable to reconcile");
       continue;

@@ -1353,6 +1353,7 @@ export default function BrandenTradeLogPage() {
                 <div className="trade-log-actions" aria-label="Trade log actions">
                   <div className="trade-log-result-count" role="status">
                     <strong>{filteredTrades.length} {filteredTrades.length === 1 ? "trade" : "trades"}</strong>
+                    {isPublicDemo && <small>Positions and reconciled executions. <a href="/journal/branden/brokerage-demo">View all brokerage activity</a></small>}
                     {selectedVisibleTrades.length > 0 && <span>{selectedVisibleTrades.length} selected</span>}
                   </div>
                   <div className="trade-log-action-controls">

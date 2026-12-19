@@ -43,7 +43,18 @@ test("captured Sandbox snapshot retains actual positions and activities without 
   assert.equal(data.accounts.reduce((n,a)=>n+a.positions.results.length,0),12);
   const journal=sandboxJournal(data);
   assert.equal(journal.trades.filter(t=>t.status!=="OPEN").length,0);
-  assert.equal(journal.trades.length,6);
+  assert.equal(journal.trades.length,11);
+  assert.equal(journal.trades.find(t=>t.symbol==="BTC")?.shares,0.25);
+  assert.equal(journal.trades.find(t=>t.symbol==="FXAIX")?.shares,120.5432);
+  assert.ok(!journal.trades.some(t=>t.symbol==="SPAXX"));
+  const eth=journal.trades.find(t=>t.symbol==="ETH")!;
+  assert.equal(eth.shares,2.5);
+  assert.equal(eth.pnl,100);
+  assert.equal(eth.executions.length,2);
+  assert.equal(eth.status,"OPEN");
+  assert.ok(eth.customTags.includes("Partial exits"));
+  assert.equal(eth.entryDate,"2026-11-27");
+  assert.ok(sandboxExposure(data,journal.trades).every(row=>row.snapshot?.differences.length===0));
   assert.equal(journal.trades.find(t=>t.symbol==="SPY")?.entryDate,"2026-12-02");
   assert.equal(journal.trades.find(t=>t.symbol==="AAPL")?.entryDate,"");
   const exposure=totals(sandboxExposure(data,journal.trades));
@@ -98,4 +109,14 @@ test("linking removes generated Sandbox placeholders and retains explicitly save
   assert.equal(migrated.defaultPortfolio,"Trading");
   const newManual=updateDemoPortfolios(migrated,{action:"create",name:"Sandbox account 1"});
   assert.ok(readDemoPortfolios(newManual.value,dataset).portfolios.includes("Sandbox account 1"));
+});
+
+test("demo history reconstructs complete USD crypto cycles but the private equity importer remains scoped",async()=>{
+  const {reconstructHistory,sandboxInvestmentKinds}=await import("../lib/snaptrade-history");
+  const crypto=dataset.accounts[0].transactions.map(t=>({...t,instrument:{...t.instrument,symbol:"ETH",kind:"crypto"}}));
+  const range={start:"2025-10-01",end:"2025-10-04"};
+  assert.equal(reconstructHistory(crypto,"sandbox-1",range).trades.length,0);
+  const supported=reconstructHistory(crypto,"sandbox-1",range,sandboxInvestmentKinds);
+  assert.equal(supported.trades[0].pnl,4);
+  assert.equal(supported.trades[0].symbol,"ETH");
 });

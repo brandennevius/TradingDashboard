@@ -448,7 +448,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
         <h3>Portfolio exposure</h3>
         <div className="open-heat-kpi-grid">
           <article>
-            <span>{sandbox ? "Stock and ETF exposure" : "Gross exposure"}</span>
+            <span>{sandbox ? "Journal holdings exposure" : "Gross exposure"}</span>
             <strong>{formatCurrency(exposure.dollars)}</strong>
             {exposure.missingCount > 0 ? <small>{exposure.missingCount} positions missing price or quantity data</small> : null}
           </article>

@@ -203,6 +203,7 @@ export default function RprpSizer({ trades, activePortfolio, portfolioMeta, brok
           symbolsToLoad.map(async (symbol) => {
             try {
               const candles = await fetchCandles(symbol);
+              if(process.env.NEXT_PUBLIC_JOURNAL_DEMO==="1" && candles.length<2)throw Error("Market volatility data unavailable.");
               const latest = candles[candles.length - 1];
               nextProfiles[symbol] = {
                 symbol,

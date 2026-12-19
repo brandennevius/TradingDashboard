@@ -3,7 +3,7 @@ import { historyError } from "@/lib/snaptrade-history";
 import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
 import { applyDemoTradeEdits, demoTradeEditsCookie, readDemoTradeEdits, saveDemoTradeEdits } from "@/lib/demo-trade-edits";
-import { getMarketCandlesWithProvider, marketTimeframe } from "@/lib/market-data";
+import { getMarketCandlesWithProvider, getYahooMarketCandles, marketTimeframe } from "@/lib/market-data";
 import { calculateGauge, loadGaugeCandles } from "@/lib/market-gauge";
 import { loadSandbox, saveSandbox, sandboxExposure, sandboxJournal } from "@/lib/demo-sandbox";
 
@@ -99,8 +99,15 @@ export async function GET(request: NextRequest, context: Context) {
         return trade ? respond({error:"Comparable historical market prices are unavailable for Sandbox executions."},422) : respond({ error: "Trade not found." }, 404);
       }
       if (path.startsWith("market-data/")) {
-        const result=await getMarketCandlesWithProvider(path.slice("market-data/".length),marketTimeframe(request.nextUrl.searchParams.get("timeframe")));
-        return respond(result);
+        const symbol=path.slice("market-data/".length).toUpperCase();
+        const timeframe=marketTimeframe(request.nextUrl.searchParams.get("timeframe"));
+        const crypto=dataset.accounts.some(account=>account.positions.results.some(p=>p.instrument.symbol.toUpperCase()===symbol && p.instrument.kind==="crypto") ||
+          account.transactions.some(t=>t.instrument?.symbol?.toUpperCase()===symbol && t.instrument.kind==="crypto"));
+        if(crypto) {
+          const candles=await getYahooMarketCandles(symbol+"-USD",timeframe).catch(()=>[]);
+          return respond({symbol,timeframe,provider:candles.length?"yahoo":"unavailable",candles:candles.slice(-520)});
+        }
+        return respond(await getMarketCandlesWithProvider(symbol,timeframe));
       }
       return respond({ error: "This service is unavailable in the simulated journal." }, 404);
     }
