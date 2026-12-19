@@ -189,6 +189,16 @@ function HistoricalImport({rows}:{rows:AccountLink[]}) {
   </article>;
 }
 
+function SandboxHistoryImport(){
+  const [rows,setRows]=useState<AccountLink[]>([]);
+  useEffect(()=>{
+    fetch("/api/demo/snaptrade/status",{cache:"no-store"}).then(r=>r.json()).then(data=>{
+      if(Array.isArray(data.accounts))setRows(data.accounts.map((a:{key:string;name:string;coverage:{first:string;last:string}})=>({key:a.key,label:"SnapTrade Sandbox",portfolio:a.name,enabled:true,checked:"",history_first:a.coverage.first,history_last:a.coverage.last})));
+    }).catch(()=>undefined);
+  },[]);
+  return rows.length?<HistoricalImport rows={rows}/>:<article id="historical-import" className="branden-settings-card"><h2>Import historical trades</h2><p>Connect a Sandbox account to access its transaction history.</p><a href="/journal/branden/brokerage-demo">Connect Sandbox</a></article>;
+}
+
 function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
   const [rows,setRows]=useState<AccountLink[]>([]);
   const [account,pick]=useState("");
@@ -594,10 +604,7 @@ export default function BrandenSettingsPage() {
             {(canEdit || process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1") && <BrokerExposure data={brokerData} health />}
             <div className="branden-settings-grid settings-overview">
               {canEdit && <SnapTradeCheck portfolios={portfolios} />}
-              {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <HistoricalImport rows={[
-                {key:"SnapTrade Demo",label:"Sample brokerage account",portfolio:"SnapTrade Demo",enabled:true,checked:"",history_first:"2025-10-01",history_last:"2026-12-11"},
-                {key:"Demo IRA",label:"Sample retirement account",portfolio:"Demo IRA",enabled:true,checked:"",history_first:"2025-10-01",history_last:"2026-12-11"}
-              ]}/>}
+              {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <SandboxHistoryImport/>}
               <div className="settings-utilities">
               <article className="branden-settings-card">
                 <h2>Snapshot reports</h2>

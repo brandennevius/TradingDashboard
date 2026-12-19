@@ -1,3 +1,4 @@
+import { collectSandbox, sandboxPortal } from "./demo-sandbox";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const demoOAuthPath = "/api/demo/snaptrade";
@@ -54,10 +55,10 @@ function readAttempt(cookie: string, config: Config, now: number): Attempt | nul
 
 export async function completeDemoOAuth(config: Config, params: URLSearchParams, cookie: string, request = fetch, now = Date.now()) {
   const attempt = readAttempt(cookie, config, now);
-  if (!attempt || params.getAll("state").length !== 1 || params.get("state") !== attempt.state) return "invalid";
-  if (params.has("error")) return "cancelled";
+  if (!attempt || params.getAll("state").length !== 1 || params.get("state") !== attempt.state) return {status:"invalid"};
+  if (params.has("error")) return {status:"cancelled"};
   const code = params.get("code");
-  if (!code || params.getAll("code").length !== 1) return "invalid";
+  if (!code || params.getAll("code").length !== 1) return {status:"invalid"};
 
   const basicAuth = "Basic " + Buffer.from(config.clientId + ":" + config.clientSecret).toString("base64");
   const tokenResponse = await request("https://api.snaptrade.com/oauth/token/", {
@@ -67,21 +68,19 @@ export async function completeDemoOAuth(config: Config, params: URLSearchParams,
   });
   if (!tokenResponse.ok) {
     const error = (await tokenResponse.json().catch(() => null))?.error;
-    if (error === "invalid_client" || tokenResponse.status === 401) return "client";
-    if (error === "invalid_grant") return "grant";
-    return "exchange";
+    if (error === "invalid_client" || tokenResponse.status === 401) return {status:"client"};
+    if (error === "invalid_grant") return {status:"grant"};
+    return {status:"exchange"};
   }
   const token = await tokenResponse.json();
   try {
-    if (typeof token?.access_token !== "string" || !token.access_token) return "missing-token";
-    if (token.scope && token.scope !== "read") return "scope";
-    const accounts = await request("https://api.snaptrade.com/accounts/all", {
-      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000),
-      headers: { Authorization: "Bearer " + token.access_token }
-    });
-    const data = accounts.ok ? await accounts.json() : null;
-    if (!Array.isArray(data?.results)) return "account-error";
-    return data.results.length ? "verified" : "empty";
+    if (typeof token?.access_token !== "string" || !token.access_token) return {status:"missing-token"};
+    if (token.scope && token.scope !== "read") return {status:"scope"};
+    const dataset = await collectSandbox(token.access_token, request);
+    if (dataset.accounts.length) return {status:"verified",dataset};
+    const portal = await sandboxPortal(token.access_token, demoOAuthOrigin + demoOAuthPage + "?oauth=connected", request);
+    return {status:"connect",portal};
+
   } finally {
     if (typeof token?.refresh_token === "string" && token.refresh_token) {
       await request("https://api.snaptrade.com/oauth/revoke_token/", {

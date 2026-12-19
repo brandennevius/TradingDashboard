@@ -1,30 +1,33 @@
-import { createHash, randomUUID } from "node:crypto";
-import { demoData, demoHistoryAccounts, demoHistoryActivities, demoHistoryFirst, demoHistoryLast, stages, type Stage } from "./public-journal-demo";
+import { randomUUID } from "node:crypto";
+import { sandboxJournal, sandboxTrade, type SandboxDataset } from "./demo-sandbox";
 import { historyRange, reconstructHistory, renderHistory, HistoryError, type HistoryRange } from "./snaptrade-history";
 import { HISTORICAL_PORTFOLIO_PREFIX } from "./historical-portfolio";
 import type { TradeLogEntry } from "./types";
 
 export const demoHistoryCookie = "journal_demo_history";
 const limit = 3200;
-type Spec = HistoryRange & { account: string; stage: Stage };
+type Spec = HistoryRange & { account: string };
 type Pending = Spec & { ticket: string; expires: number };
 type State = { imports: Spec[]; pending?: Pending };
 
-function spec(value: unknown): Spec {
+function spec(value: unknown, dataset: SandboxDataset): Spec {
   if (!value || typeof value !== "object") throw new HistoryError("Choose a demo account and date range.");
   const row = value as Spec;
-  if (!demoHistoryAccounts.includes(row.account) || !stages.includes(row.stage)) throw new HistoryError("Choose a demo brokerage account.");
+  const account = dataset.accounts.find(a=>a.key===row.account);
+  if (!account) throw new HistoryError("Choose a SnapTrade Sandbox account.");
+  if (!account.coverage.initialComplete) throw new HistoryError("SnapTrade is still loading this account’s initial history.");
   const range = historyRange(row.start,row.end,row.name);
-  if ((range.start && range.start < demoHistoryFirst) || range.end > demoHistoryLast || range.end < demoHistoryFirst) throw new HistoryError("Choose dates within the available sample history.");
-  return {...range,account:row.account,stage:row.stage};
+  const {first,last}=account.coverage;
+  if ((range.start && first && range.start < first) || (last && range.end > last) || (first && range.end < first)) throw new HistoryError("Choose dates within available Sandbox history.");
+  return {...range,account:row.account};
 }
 
-export function readDemoHistory(value?: string): State {
+export function readDemoHistory(value: string | undefined, dataset: SandboxDataset): State {
   if (!value || value.length > limit) return { imports: [] };
   try {
     const state = JSON.parse(Buffer.from(value,"base64url").toString()) as State;
-    const imports = state.imports.map(spec);
-    const pending = state.pending && state.pending.expires>Date.now() ? {...spec(state.pending),ticket:state.pending.ticket,expires:state.pending.expires} : undefined;
+    const imports = state.imports.map(value=>spec(value,dataset));
+    const pending = state.pending && state.pending.expires>Date.now() ? {...spec(state.pending,dataset),ticket:state.pending.ticket,expires:state.pending.expires} : undefined;
     return {imports,pending};
   } catch { return {imports:[]}; }
 }
@@ -35,43 +38,36 @@ function encode(state: State) {
   return value;
 }
 
-function report(value: Spec) {
-  const rows = demoHistoryActivities(value.account,value.stage).filter(row=>row.date! <= value.end);
+function report(value: Spec, dataset: SandboxDataset) {
+  const rows = (dataset.accounts.find(a=>a.key===value.account)?.transactions || []).filter(row=>row.date && row.date.slice(0,10)<=value.end);
   return {...reconstructHistory(rows,value.account,value),total:rows.length};
 }
 
-export function previewDemoHistory(state: State, request: unknown, stage: Stage) {
-  const value=spec({...request as object,stage});
+export function previewDemoHistory(state: State, request: unknown, dataset: SandboxDataset) {
+  const value=spec(request,dataset);
   const portfolio=HISTORICAL_PORTFOLIO_PREFIX+value.name;
   if(state.imports.some(p=>p.name.toLowerCase()===value.name.toLowerCase())) throw new HistoryError("That historical portfolio already exists. Choose a different name.");
-  const result=report(value);
+  const result=report(value,dataset);
   const ticket=randomUUID();
-  const response=renderHistory({ticket,portfolio,range:value,coverage:{first:demoHistoryFirst,last:demoHistoryLast,initialComplete:true},...result},true);
+  const response=renderHistory({ticket,portfolio,range:value,coverage:dataset.accounts.find(a=>a.key===value.account)!.coverage,...result},true);
   return {response,value:encode({...state,pending:result.trades.length ? {...value,ticket,expires:Date.now()+15*60_000} : undefined})};
 }
 
-export function applyDemoHistory(state: State, ticket: string) {
+export function applyDemoHistory(state: State, ticket: string, dataset: SandboxDataset) {
   const value=state.pending;
   if(!value || value.ticket!==ticket || value.expires<=Date.now()) throw new HistoryError("Preview expired. Start a new historical import.");
   if(state.imports.some(p=>p.name.toLowerCase()===value.name.toLowerCase())) throw new HistoryError("That historical portfolio already exists.");
-  const count=report(value).trades.length;
+  const count=report(value,dataset).trades.length;
   if(!count) throw new HistoryError("No complete trades in this date range.");
-  return {value:encode({imports:[...state.imports,spec(value)]}),count,portfolio:HISTORICAL_PORTFOLIO_PREFIX+value.name,start:value.start||demoHistoryFirst,end:value.end};
+  return {value:encode({imports:[...state.imports,spec(value,dataset)]}),count,portfolio:HISTORICAL_PORTFOLIO_PREFIX+value.name,start:value.start||dataset.accounts.find(a=>a.key===value.account)!.coverage.first,end:value.end};
 }
 
-export function demoHistoryData(stage: Stage,state: State) {
-  const data=demoData(stage);
+export function demoHistoryData(dataset: SandboxDataset,state: State) {
+  const data=sandboxJournal(dataset);
   const archives=state.imports.flatMap(value=>{
     const portfolioTag=HISTORICAL_PORTFOLIO_PREFIX+value.name;
-    return report(value).trades.map((trade):TradeLogEntry=>({
-      ...data.trades[0], id:`history-${createHash("sha256").update(value.name).digest("hex").slice(0,16)}-${trade.executions[0].id}`, portfolioTag,
-      importSource:"snaptrade-history",importRowKey:trade.executions[0].sourceKey,
-      symbol:trade.symbol,side:"LONG",status:trade.status as TradeLogEntry["status"],entryDate:trade.start,exitDate:trade.end,
-      openTime:"",closeTime:"",avgEntry:trade.entry,exitPrice:trade.exit,shares:trade.shares,commission:trade.fees,
-      pnl:trade.pnl,rMultiple:0,risk:0,stopPrice:0,takeProfitPrice:0,usedMargin:0,returnPercent:trade.percent,
-      daysInTrade:Math.floor((Date.parse(trade.end)-Date.parse(trade.start))/86400000),executions:trade.executions,
-      setupTags:[],mistakeTags:[],customTags:["Simulated"],manualGrade:"",emotion:"",tradeQuality:"",checklistItems:[],
-      notes:"",reviewSections:undefined,screenshots:[],chartLinks:[],hidden:false,groupId:"",groupRole:"none"
+    return report(value,dataset).trades.map((trade):TradeLogEntry=>({
+      ...sandboxTrade(portfolioTag,trade,dataset.capturedAt),importSource:"snaptrade-history"
     }));
   });
   return {...data,portfolios:[...data.portfolios,...state.imports.map(value=>HISTORICAL_PORTFOLIO_PREFIX+value.name)],trades:[...data.trades,...archives]};

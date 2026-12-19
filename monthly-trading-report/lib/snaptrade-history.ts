@@ -195,7 +195,7 @@ export function renderHistory(report: Awaited<ReturnType<typeof historyPreview>>
     <label><input required type="checkbox" name="confirm" value="yes"> I verified these trades and want to create this separate analysis portfolio.</label>
     <button type="submit">Import ${trades.length} trades</button></form>` : "<p>No complete trades in this range.</p>";
   return historyPage(`<h1>${escape(portfolio)}</h1>
-    ${simulated ? "<p>Sample brokerage history. This import is local to your demo session.</p>" : ""}
+    ${simulated ? "<p>SnapTrade Sandbox transaction history. This import is local to your demo session.</p>" : ""}
     <p>${escape(range.start || coverage.first || "Earliest available")} through ${range.end} UTC · ${total} transactions examined</p>
     <p><strong>${trades.length} closed trades</strong> · $${netPnl} net P&amp;L · ${outsideRange} earlier closed trades excluded</p>
     <p>Available history: ${escape(coverage.first || "Unknown")} through ${escape(coverage.last || "Unknown")}. Only complete USD stock and ETF long cycles are imported. Verify the opening position was flat in the available history. Account-level cash transfers and historical equity are excluded. Missing fills, shorts, ambiguous timestamps, open positions and unsupported activity require review.</p>
