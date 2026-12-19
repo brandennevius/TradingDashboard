@@ -180,7 +180,7 @@ export async function applyHistory(db: Pool, ticket: string) {
     await client.query("UPDATE app_settings SET value=$1::jsonb,updated_at=now() WHERE key='branden_portfolio_names'", [JSON.stringify({ ...(Array.isArray(settings) ? {} : settings), portfolios: [...names, portfolio], defaultPortfolio: settings.defaultPortfolio || "" })]);
     await client.query("DELETE FROM snaptrade_history_previews WHERE id=$1", [ticket]);
     await client.query("COMMIT");
-    return trades.length;
+    return {count:trades.length,portfolio,start:trades.map(t=>t.start).sort()[0],end:trades.map(t=>t.end).sort().at(-1)!};
   } catch(error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }
 }

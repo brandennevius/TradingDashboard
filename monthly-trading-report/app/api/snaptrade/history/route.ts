@@ -4,7 +4,6 @@ import { getPool } from "@/lib/store";
 import { access } from "@/lib/snaptrade-daily";
 import { choices } from "@/lib/snaptrade-links";
 import { accountHistory } from "@/lib/snaptrade-history-coverage";
-import { settings } from "@/lib/snaptrade-check";
 import { applyHistory, HistoryError, historyError, historyRange, historyPreview, renderHistory } from "@/lib/snaptrade-history";
 
 export const maxDuration = 90;
@@ -20,8 +19,8 @@ export async function POST(req: NextRequest) {
     const ticket = String(form.get("ticket") || "");
     if (ticket) {
       if (form.get("confirm") !== "yes" || !/^[a-f0-9-]{36}$/.test(ticket)) return new Response(null, { status: 400 });
-      const count = await applyHistory(db, ticket);
-      return NextResponse.redirect(new URL(settings + "?snaptrade=history-imported-" + count, origin), 303);
+      const {portfolio,start,end} = await applyHistory(db, ticket);
+      return NextResponse.redirect(new URL("/journal/branden/trade-log?"+new URLSearchParams({portfolio,start,end}),origin),303);
     }
     const key = String(form.get("preview") || "");
     if (!/^[a-f0-9]{64}$/.test(key)) return new Response(null, { status: 400 });
