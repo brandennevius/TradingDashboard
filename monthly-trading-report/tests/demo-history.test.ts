@@ -78,3 +78,24 @@ test("demo portfolio names and links preserve Sandbox account identity and holdi
   assert.ok(restored.portfolios.includes("Trading"));
   assert.equal(sandboxJournal(mapSandboxPortfolios(data,restored)).trades.find(t=>t.symbol==="AAPL")?.portfolioTag,"Long term");
 });
+
+test("linking removes generated Sandbox placeholders and retains explicitly saved portfolios", async()=>{
+  const {readDemoPortfolios,updateDemoPortfolios}=await import("../lib/demo-portfolios");
+  const initial=readDemoPortfolios(undefined,dataset);
+  const created=updateDemoPortfolios(initial,{action:"create",name:"Trading"});
+  const selected=updateDemoPortfolios(created.state,{action:"default",name:"Sandbox account 1"});
+  const linked=updateDemoPortfolios(selected.state,{action:"link",key:dataset.accounts[0].key,name:"Trading"});
+  assert.deepEqual(linked.state.portfolios,["Trading"]);
+  assert.equal(linked.state.defaultPortfolio,"Trading");
+  assert.equal(linked.state.links[0].portfolio,"Trading");
+  const legacy=Buffer.from(JSON.stringify({
+    portfolios:["Sandbox account 1","Trading","Long Term IRA"],
+    links:[{key:dataset.accounts[0].key,portfolio:"Trading"}],
+    defaultPortfolio:"Sandbox account 1"
+  })).toString("base64url");
+  const migrated=readDemoPortfolios(legacy,dataset);
+  assert.deepEqual(migrated.portfolios,["Trading","Long Term IRA"]);
+  assert.equal(migrated.defaultPortfolio,"Trading");
+  const newManual=updateDemoPortfolios(migrated,{action:"create",name:"Sandbox account 1"});
+  assert.ok(readDemoPortfolios(newManual.value,dataset).portfolios.includes("Sandbox account 1"));
+});

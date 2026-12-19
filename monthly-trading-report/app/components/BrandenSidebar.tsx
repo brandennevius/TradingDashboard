@@ -93,11 +93,11 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
         if (cancelled || !data) return;
         setPortfolios(Array.isArray(data.portfolios) ? data.portfolios : []);
         const current=readPortfolioSelection();
-        if(isHistoricalPortfolio(current) && !data.portfolios?.includes(current)) selectPortfolio(String(data.defaultPortfolio || ""));
+        if((isHistoricalPortfolio(current) || (publicDemo && current)) && !data.portfolios?.includes(current)) selectPortfolio(String(data.defaultPortfolio || ""));
         else initializePortfolio(String(data.defaultPortfolio || ""));
       }).catch(() => { /* Existing selection remains visible if settings fail. */ });
     return () => { cancelled = true; };
-  }, [initializePortfolio,selectPortfolio]);
+  }, [initializePortfolio,selectPortfolio,publicDemo]);
   const [collapsed, setCollapsed] = useState(false);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
