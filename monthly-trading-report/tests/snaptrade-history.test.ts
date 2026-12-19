@@ -69,7 +69,7 @@ test("historical import saves a separate portfolio atomically and rejects replay
     const key=choices([account],process.env.APP_SECRET!)[0].key;
     const preview=await historyPreview(db,key,[account],"token",historyRange("2024-01-01","2024-03-02","Review"),async()=>Response.json({data:fills,pagination:{total:fills.length,offset:0}}));
     assert.equal(preview.trades.length,2);
-    assert.equal(await applyHistory(db,preview.ticket),2);
+    assert.equal((await applyHistory(db,preview.ticket)).count,2);
     assert.deepEqual((await db.query("SELECT portfolio_tag FROM trade_logs ORDER BY portfolio_tag")).rows.map(row=>row.portfolio_tag),["History / Review","History / Review","Live"]);
     assert.deepEqual((await db.query("SELECT value FROM app_settings")).rows[0].value,{portfolios:["Live","History / Review"],defaultPortfolio:"Live"});
     await assert.rejects(applyHistory(db,preview.ticket),/expired/);
