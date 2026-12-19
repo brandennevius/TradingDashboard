@@ -134,7 +134,7 @@ export function sandboxJournal(dataset:SandboxDataset) {
       entryPrice:p.cost_basis==null?null:Number(p.cost_basis),currentPrice:p.price==null?null:Number(p.price),usedMargin:null,stopPrice:null,takeProfitPrice:null,floatingPnl:null,commission:null
     }))
   }));
-  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:setupTemplates,trades,portfolios,defaultPortfolio:"",portfolioMeta,brokerPortfolioSnapshots,equityHistory:[]};
+  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:setupTemplates,trades,portfolios,defaultPortfolio:"",portfolioMeta,brokerPortfolioSnapshots,equityHistory:brokerPortfolioSnapshots.flatMap(s=>s.currentEquity!=null?[{portfolioTag:s.portfolioTag,date:s.coverageDate,equity:s.currentEquity}]:[]),sandboxRange:{start:dataset.accounts.map(a=>a.coverage.first).filter(Boolean).sort()[0]||"",end:dataset.capturedAt.slice(0,10)}};
 }
 export function sandboxExposure(dataset:SandboxDataset,trades:TradeLogEntry[]):BrokerRow[] {
   return dataset.accounts.map(a=>{

@@ -128,7 +128,7 @@ export default function BrandenOpenPositionsPage() {
               portfolioMeta={portfolioMeta}
               brokerPortfolioSnapshots={brokerPortfolioSnapshots}
             />
-            <TimeStopMonitor trades={brandenTrades} activePortfolio={activePortfolio} compact />
+            {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? <section className="open-heat-panel"><p className="eyebrow">Time stop / opportunity cost</p><h3>Time Stop Monitor</h3><p>Requires comparable execution and market price history. SnapTrade Sandbox prices are simulated.</p></section> : <TimeStopMonitor trades={brandenTrades} activePortfolio={activePortfolio} compact />}
           </div>
         ) : null}
       </div>

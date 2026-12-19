@@ -314,13 +314,14 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
     [activePortfolio, brokerPortfolioSnapshots]
   );
   const importedMeta = activePortfolio ? portfolioMeta?.[activePortfolio] : pickLatestImportedMeta(portfolioMeta);
-  const accountBalance = positive(brokerSnapshot?.balance) ?? positive(importedMeta?.currentEquity);
-  const sandboxEquity = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? brokerPortfolioSnapshots.filter(s=>matchesPortfolioScope(s.portfolioTag,activePortfolio)).reduce((sum,s)=>sum+(s.currentEquity||0),0) : 0;
+  const sandbox = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
+  const accountBalance = sandbox ? null : positive(brokerSnapshot?.balance) ?? positive(importedMeta?.currentEquity);
+  const sandboxEquity = sandbox ? brokerPortfolioSnapshots.filter(s=>matchesPortfolioScope(s.portfolioTag,activePortfolio)).reduce((sum,s)=>sum+(s.currentEquity||0),0) : 0;
   const accountEquity = positive(sandboxEquity) ?? positive(brokerSnapshot?.currentEquity)
     ?? positive(brokerSnapshot?.statementEquity)
     ?? positive(importedMeta?.statementEquity);
   const importedPnl = Number(brokerSnapshot?.floatingPnl ?? importedMeta?.floatingPnl);
-  const statementPnl = Number.isFinite(importedPnl)
+  const statementPnl = sandbox ? null : Number.isFinite(importedPnl)
     ? importedPnl
     : accountBalance !== null && accountEquity !== null
       ? accountEquity - accountBalance
@@ -424,7 +425,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
         <article>
           <span>Account equity</span>
           <strong>{formatCurrency(accountEquity)}</strong>
-          <small>Balance {formatCurrency(accountBalance)} · Statement P&L {formatCurrency(statementPnl)} / {formatPercent(statementPnlPct)}</small>
+          <small>{sandbox ? "Captured SnapTrade Sandbox equity" : <>Balance {formatCurrency(accountBalance)} · Statement P&L {formatCurrency(statementPnl)} / {formatPercent(statementPnlPct)}</>}</small>
         </article>
         <article>
           <span>Balance at risk</span>
@@ -447,7 +448,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
         <h3>Portfolio exposure</h3>
         <div className="open-heat-kpi-grid">
           <article>
-            <span>Gross exposure</span>
+            <span>{sandbox ? "Stock and ETF exposure" : "Gross exposure"}</span>
             <strong>{formatCurrency(exposure.dollars)}</strong>
             {exposure.missingCount > 0 ? <small>{exposure.missingCount} positions missing price or quantity data</small> : null}
           </article>

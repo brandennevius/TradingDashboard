@@ -184,6 +184,7 @@ function activityLabel(kind: DailyActivity["kind"]) {
 }
 
 export default function DailyReviewPage() {
+  const sandbox=process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
   const [user, setUser] = useState<TraderUser | null>(null);
   const [trades, setTrades] = useState<TradeLogEntry[]>([]);
   const [brokerPortfolioSnapshots, setBrokerPortfolioSnapshots] = useState<BrokerPortfolioSnapshot[]>([]);
@@ -315,7 +316,7 @@ export default function DailyReviewPage() {
     let cancelled = false;
 
     async function loadMarketData() {
-      if (!relevantSymbols.length || !selectedDate) {
+      if (sandbox || !relevantSymbols.length || !selectedDate) {
         setMarketSeries({});
         return;
       }
@@ -565,7 +566,7 @@ export default function DailyReviewPage() {
                     ))}
                     {!isLoadingMarket && !performance.length ? (
                       <tr>
-                        <td className="empty-cell" colSpan={6}>No market performance data was available for this date.</td>
+                        <td className="empty-cell" colSpan={6}>{sandbox ? "Daily P&L requires comparable historical prices for Sandbox executions." : "No market performance data was available for this date."}</td>
                       </tr>
                     ) : null}
                   </tbody>
@@ -574,7 +575,7 @@ export default function DailyReviewPage() {
             </section>
 
             <p className="daily-review-disclaimer">
-              {provenance.kind === "BROKER_SNAPSHOT"
+              {sandbox ? "Sandbox position and equity data come from the captured brokerage snapshot. Daily market P&L is unavailable." : provenance.kind === "BROKER_SNAPSHOT"
                 ? "Position state and equity use the dated broker snapshot. Daily performance uses exact-session historical closes and saved executions."
                 : provenance.kind === "BROKER_ANCHORED_RECONSTRUCTION"
                   ? `Position activity is reconstructed from the ${provenance.anchorCoverageDate} broker anchor and saved executions. Daily performance uses exact-session historical closes; equity is not claimed for ${selectedDate}.`

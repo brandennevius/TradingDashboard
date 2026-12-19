@@ -299,6 +299,7 @@ function initialTradeLogState() {
     startDate: monthStartDate(),
     endDate: localDate(),
     portfolio: "",
+    hasExplicitRange:false,
     symbolSearch: "",
     sort: null as TradeSort | null
   };
@@ -314,6 +315,7 @@ function initialTradeLogState() {
       defaults.filters[key] = raw.split(",").map((value) => decodeURIComponent(value).trim()).filter(Boolean);
     }
   });
+  defaults.hasExplicitRange=params.has("start")||params.has("end");
   defaults.startDate = params.get("start") || defaults.startDate;
   defaults.endDate = params.get("end") || defaults.endDate;
   defaults.portfolio = params.get("portfolio") || "";
@@ -499,6 +501,7 @@ export default function BrandenTradeLogPage() {
           ? tradeLogData.preferences
           : {}
       );
+      if(process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && !initialStateRef.current?.hasExplicitRange && tradeLogData.sandboxRange?.start && tradeLogData.sandboxRange?.end){setStartDate(tradeLogData.sandboxRange.start);setEndDate(tradeLogData.sandboxRange.end);}
       const requested=initialStateRef.current?.portfolio;
       if(requested && isHistoricalPortfolio(requested) && tradeLogData.portfolios?.includes(requested)) {
         setActivePortfolio(requested);
@@ -654,6 +657,8 @@ export default function BrandenTradeLogPage() {
     const decisionTrades = wins.length + losses.length;
 
     return {
+      settledCount:settled.length,
+      winCount:wins.length,lossCount:losses.length,
       netPnl: settled.reduce((total, trade) => total + trade.pnl, 0),
       profitFactor: grossLoss ? (grossWin / grossLoss).toFixed(2) : grossWin ? "∞" : "-",
       winRate: decisionTrades ? (wins.length / decisionTrades) * 100 : 0,
@@ -1321,10 +1326,10 @@ export default function BrandenTradeLogPage() {
               <div className="trade-log-primary-metrics">
                 <article><span>Settled P&L</span><strong className={summary.netPnl >= 0 ? "trade-positive" : "trade-negative"}>{money(summary.netPnl)}</strong></article>
                 <article><span>Profit Factor</span><strong>{summary.profitFactor}</strong></article>
-                <article><span>Win rate</span><strong>{pct(summary.winRate)}</strong></article>
-                <article><span>Expectancy</span><strong>{summary.expectancy.toFixed(2)}R</strong></article>
-                <article><span>Average win (R)</span><strong>{summary.avgWinR.toFixed(2)}R</strong></article>
-                <article><span>Average loss (R)</span><strong>{summary.avgLossR.toFixed(2)}R</strong></article>
+                <article><span>Win rate</span><strong>{summary.winCount+summary.lossCount ? pct(summary.winRate) : "—"}</strong></article>
+                <article><span>Expectancy</span><strong>{summary.settledCount ? summary.expectancy.toFixed(2)+"R" : "—"}</strong></article>
+                <article><span>Average win (R)</span><strong>{summary.winCount ? summary.avgWinR.toFixed(2)+"R" : "—"}</strong></article>
+                <article><span>Average loss (R)</span><strong>{summary.lossCount ? summary.avgLossR.toFixed(2)+"R" : "—"}</strong></article>
               </div>
               <details className="trade-log-more-metrics">
                 <summary>More metrics</summary>

@@ -40,6 +40,7 @@ type DashboardResponse = {
   portfolios?: string[];
   portfolioMeta?: Record<string, { currentEquity?: number }>;
   defaultPortfolio?: string;
+  sandboxRange?: {start:string;end:string};
   setupChecklists?: SetupChecklistTemplate[];
   error?: string;
 };
@@ -246,6 +247,7 @@ export default function BrandenDashboardPage() {
       }
 
       const nextDefaultPortfolio = String(data.defaultPortfolio || "");
+      if(process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && data.sandboxRange?.start && data.sandboxRange?.end){setStartDate(data.sandboxRange.start);setEndDate(data.sandboxRange.end);}
       setUser(data.user || null);
       setTrades(Array.isArray(data.trades) ? data.trades : []);
       setEquityHistory(Array.isArray(equityData?.equityHistory) ? equityData.equityHistory : []);
