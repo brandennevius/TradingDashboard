@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -1897,7 +1899,7 @@ export default function Home() {
         const gradeMatch = matchesSelectedFilter(tradeFilters.grade, [effectiveTradeGrade(trade, setupTemplates)]);
         const reviewMatch = matchesSelectedFilter(tradeFilters.review, [tradeNeedsReview(trade, setupTemplates) ? "Needs Review" : "Complete"]);
         const dateMatch = tradeHasRangeActivity(trade, tradeFilters.startDate, tradeFilters.endDate);
-        const portfolioMatch = !activePortfolio || trade.portfolioTag === activePortfolio;
+        const portfolioMatch = matchesPortfolioScope(trade.portfolioTag, activePortfolio);
 
         return (
           symbolMatch &&
@@ -6085,7 +6087,7 @@ export default function Home() {
                 <label>
                   Portfolio view
                   <select value={activePortfolio} onChange={(event) => setActivePortfolio(event.target.value)}>
-                    <option value="">All portfolios</option>
+                    <option value="">All live portfolios</option>
                     {portfolioOptions.map((portfolio) => (
                       <option key={portfolio} value={portfolio}>
                         {portfolio}

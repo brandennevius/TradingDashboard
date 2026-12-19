@@ -1,3 +1,5 @@
+import {accountHistory} from "./snaptrade-history-coverage";
+import {isHistoricalPortfolio} from "./historical-portfolio";
 import {createHmac} from "node:crypto";
 import type {Pool} from "pg";
 
@@ -15,19 +17,21 @@ export function choices(accounts: unknown[], secret: string) {
 export async function prepare(db:Pool) {
   await db.query(`CREATE TABLE IF NOT EXISTS snaptrade_branden_links (
     fingerprint text PRIMARY KEY, label text NOT NULL, portfolio text UNIQUE, checked timestamptz NOT NULL
-  ); ALTER TABLE snaptrade_branden_links ENABLE ROW LEVEL SECURITY`);
+  ); ALTER TABLE snaptrade_branden_links ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE snaptrade_branden_links ADD COLUMN IF NOT EXISTS history_first text NOT NULL DEFAULT '';
+  ALTER TABLE snaptrade_branden_links ADD COLUMN IF NOT EXISTS history_last text NOT NULL DEFAULT ''`);
 }
 export async function remember(db:Pool, accounts:unknown[], secret:string) {
   await prepare(db);
-  const rows=choices(accounts,secret);
+  const rows=accounts.flatMap(account => choices([account],secret).map(row=>({...row,...accountHistory(account)})));
   await db.query(`DELETE FROM snaptrade_branden_links WHERE portfolio IS NULL`);
-  for (const {key,label} of rows) {
-    await db.query(`INSERT INTO snaptrade_branden_links(fingerprint,label,checked) VALUES($1,$2,now())
-      ON CONFLICT(fingerprint) DO UPDATE SET label=excluded.label,checked=excluded.checked`,[key,label]);
+  for (const {key,label,first,last} of rows) {
+    await db.query(`INSERT INTO snaptrade_branden_links(fingerprint,label,checked,history_first,history_last) VALUES($1,$2,now(),$3,$4)
+      ON CONFLICT(fingerprint) DO UPDATE SET label=excluded.label,checked=excluded.checked,history_first=excluded.history_first,history_last=excluded.history_last`,[key,label,first,last]);
   }
 }
 export async function link(db:Pool,key:string,portfolio:string,remove:boolean) {
-  if (!portfolio.trim() || /^(all portfolios|demo)$/i.test(portfolio.trim())) return false;
+  if (!portfolio.trim() || isHistoricalPortfolio(portfolio) || /^(all portfolios|demo)$/i.test(portfolio.trim())) return false;
   if (remove) return (await db.query("DELETE FROM snaptrade_branden_links WHERE fingerprint=$1 AND portfolio=$2",[key,portfolio])).rowCount===1;
   const result=await db.query(`WITH current_settings AS (
     SELECT value FROM app_settings WHERE key='branden_portfolio_names' FOR UPDATE

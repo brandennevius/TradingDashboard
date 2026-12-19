@@ -190,7 +190,7 @@ export default function BrandenExitAnalysisPage() {
             value={draftFilters.portfolio}
             onChange={(event) => setDraftFilters((current) => ({ ...current, portfolio: event.target.value }))}
           >
-            <option value="">All portfolios</option>
+            <option value="">All live portfolios</option>
             {(data.options?.portfolios || []).map((portfolio) => <option key={portfolio} value={portfolio}>{portfolio}</option>)}
           </select>
         </label>

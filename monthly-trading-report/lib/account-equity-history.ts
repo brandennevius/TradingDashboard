@@ -1,10 +1,11 @@
+import { isHistoricalPortfolio } from "./historical-portfolio";
 export type AccountEquitySnapshot = { portfolioTag: string; date: string; equity: number };
 
 /** Recorded statement equity only; never infer balances from trade P&L. */
 export function buildAccountEquityHistory(
   snapshots: AccountEquitySnapshot[], portfolios: string[], portfolio: string, start: string, end: string
 ) {
-  const required = [...new Set(portfolio ? [portfolio] : portfolios)];
+  const required = [...new Set(portfolio ? [portfolio] : portfolios.filter(name => !isHistoricalPortfolio(name)))];
   if (!required.length || !start || !end || start > end) return [];
   const dates = new Map<string, Map<string, number>>();
   for (const point of snapshots) {

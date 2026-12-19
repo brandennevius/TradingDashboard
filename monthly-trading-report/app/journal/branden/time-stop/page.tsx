@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -78,7 +80,7 @@ export default function BrandenTimeStopPage() {
   );
   const openPositionCount = useMemo(
     () =>
-      brandenTrades.filter((trade) => trade.status === "OPEN" && (!activePortfolio || trade.portfolioTag === activePortfolio)).length,
+      brandenTrades.filter((trade) => trade.status === "OPEN" && (matchesPortfolioScope(trade.portfolioTag, activePortfolio))).length,
     [activePortfolio, brandenTrades]
   );
   const canEditBrandenJournal = user?.id === "branden" && !user.readOnly;

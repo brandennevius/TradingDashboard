@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
@@ -270,7 +272,7 @@ export default function BrandenDashboardPage() {
   const filteredTrades = useMemo(
     () =>
       visibleTrades
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => tradeHasRangeActivity(trade, startDate, endDate))
         .map((trade) => tradeForRange(trade, startDate, endDate)),
     [activePortfolio, endDate, startDate, visibleTrades]

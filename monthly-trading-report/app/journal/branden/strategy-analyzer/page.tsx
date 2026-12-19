@@ -306,7 +306,7 @@ export default function StrategyAnalyzerPage() {
                     setPageNumber(1);
                   }}
                 >
-                  <option value="">All portfolios</option>
+                  <option value="">All live portfolios</option>
                   {portfolios.map((name) => (
                     <option key={name}>{name}</option>
                   ))}

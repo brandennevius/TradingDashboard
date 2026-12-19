@@ -3,6 +3,7 @@ import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import "./settings.css";
 
+import { isHistoricalPortfolio } from "@/lib/historical-portfolio";
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -135,7 +136,60 @@ function money(value: number) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
-type AccountLink = {overrides?:{symbol:string;field:string;broker:string;current_value:string}[];enabled?:boolean|null;success?:string;history?:{created:string;kind:string;detail:string}[];key:string; label:string; portfolio:string|null; checked:string};
+type AccountLink = {history_first?:string;history_last?:string;overrides?:{symbol:string;field:string;broker:string;current_value:string}[];enabled?:boolean|null;success?:string;history?:{created:string;kind:string;detail:string}[];key:string; label:string; portfolio:string|null; checked:string};
+function HistoricalImport({rows}:{rows:AccountLink[]}) {
+  const [key,setKey]=useState("");
+  const [start,setStart]=useState("");
+  const [end,setEnd]=useState("");
+  const [name,setName]=useState("");
+  const [coverage,setCoverage]=useState<{key:string;first:string;last:string;initialComplete:boolean}|null>(null);
+  const [coverageLoading,setCoverageLoading]=useState(false);
+  const [coverageMessage,setCoverageMessage]=useState("");
+  const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const selected=rows.find(row=>row.key===key);
+  const current=coverage?.key===key ? coverage : null;
+  const first=current?.first || selected?.history_first || "";
+  const last=current?.last || selected?.history_last || "";
+  const latest=last && last<yesterday ? last : yesterday;
+  useEffect(()=>{
+    if(!key || !selected?.enabled){setCoverageLoading(false);return;}
+    const controller=new AbortController();
+    setCoverageLoading(true);
+    setCoverageMessage("");
+    const form=new FormData(); form.set("preview",key); form.set("action","coverage");
+    fetch("/api/snaptrade/history",{method:"POST",body:form,signal:controller.signal}).then(async res=>{
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(!controller.signal.aborted)setCoverage({key,...data});
+    }).catch(()=>{if(!controller.signal.aborted)setCoverageMessage("Could not refresh available dates. Preview will check the broker history again.");})
+      .finally(()=>{if(!controller.signal.aborted)setCoverageLoading(false);});
+    return ()=>controller.abort();
+  },[key,selected?.enabled]);
+  function selectAccount(value:string) {
+    const row=rows.find(account=>account.key===value);
+    setKey(value); setStart(""); setEnd(""); setCoverage(null); setCoverageMessage("");
+    setName(row?.portfolio ? row.portfolio+" analysis" : "Brokerage analysis");
+  }
+  return <details className="settings-account settings-details">
+    <summary>Import historical trades</summary>
+    <p>Choose an account and date range to reconstruct closed trades in a separate analysis portfolio. Historical portfolios are excluded from All live portfolios.</p>
+    <form method="post" action={selected?.enabled ? "/api/snaptrade/history" : "/api/snaptrade/start"}>
+      <input type="hidden" name="mode" value="history" />
+      <div className="settings-history-fields">
+        <label>Brokerage account<select name="preview" required value={key} onChange={e=>selectAccount(e.target.value)}><option value="">Choose account</option>{rows.map(row=><option value={row.key} key={row.key}>{row.portfolio ? row.portfolio+" · " : ""}{row.label}</option>)}</select></label>
+        <label>From (optional)<input name="start" type="date" value={start} min={first || undefined} max={end || latest} onChange={e=>setStart(e.target.value)}/></label>
+        <label>Through<input name="end" required type="date" value={end || latest} min={start || first || undefined} max={latest} onChange={e=>setEnd(e.target.value)}/></label>
+        <label>New analysis portfolio<input name="name" type="text" required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. IBKR 2025"/></label>
+      </div>
+      <p className="settings-support-copy">Available history: {first || "earliest available"} to {last || "last completed sync"}. Leave From blank for all available history.</p>
+      {coverageLoading && <p role="status">Checking available transaction dates…</p>}
+      {coverageMessage && <p role="status">{coverageMessage}</p>}
+      {current?.initialComplete===false && <p role="status">SnapTrade is still loading this account’s initial history.</p>}
+      <button type="submit" className="trade-primary-button" disabled={!selected || coverageLoading || current?.initialComplete===false || !name.trim() || Boolean(start && start>(end||latest))}>{selected?.enabled ? "Preview historical import" : "Authorize and preview"}</button>
+    </form>
+  </details>;
+}
+
 function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
   const [rows,setRows]=useState<AccountLink[]>([]);
   const [account,pick]=useState("");
@@ -143,7 +197,7 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
   const [message,notify]=useState("");
   const [busy,setBusy]=useState(false);
   const selected=rows.find(r=>r.key===account && !r.portfolio);
-  const available=portfolios.filter(p=>!rows.some(r=>r.portfolio===p) && !/^(demo|all portfolios)$/i.test(p));
+  const available=portfolios.filter(p=>!isHistoricalPortfolio(p) && !rows.some(r=>r.portfolio===p) && !/^(demo|all portfolios)$/i.test(p));
   async function loadLinks(){
     const res=await fetch("/api/snaptrade/links",{cache:"no-store"});
     if(!res.ok) throw Error();
@@ -262,6 +316,8 @@ function SnapTradeCheck({portfolios}:{portfolios:string[]}) {
           <button type="button" className="trade-primary-button" disabled={busy || !selected || !available.includes(portfolio)} onClick={()=>selected && update(selected,portfolio)}>Link portfolio</button>
         </div>
       </div>}
+      {rows.length>0 && <HistoricalImport rows={rows}/> }
+      {/^history-imported-\d+$/.test(result) && <p role="status">Imported {result.slice("history-imported-".length)} closed trades. Select the new History portfolio to analyze them.</p>}
       {message && <p role="status">{message}</p>}
       {/^imported-\d+$/.test(result) && <p role="status">Applied {result.slice(9)} trade changes. Preview again to verify.</p>}
       {/^transactions-[45][0-9]{2}$/.test(result) && <p role="status">Transaction lookup failed (HTTP {result.slice(-3)}). No changes made.</p>}

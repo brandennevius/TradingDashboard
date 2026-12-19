@@ -1,3 +1,4 @@
+import { isHistoricalPortfolio } from "./historical-portfolio";
 import type { AccountEquitySnapshot } from "./account-equity-history";
 import type { BrokerRow } from "./broker-exposure";
 
@@ -9,7 +10,7 @@ export function defaultDrawdownBudget(
   history: AccountEquitySnapshot[],
   now = Date.now()
 ): number | undefined {
-  const names = portfolio ? [portfolio] : [...new Set(portfolios.filter(Boolean))];
+  const names = portfolio ? [portfolio] : [...new Set(portfolios.filter(name => name && !isHistoricalPortfolio(name)))];
   if (!names.length) return undefined;
 
   const snapshots = new Map<string, AccountEquitySnapshot>();
