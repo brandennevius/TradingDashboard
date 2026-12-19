@@ -1,7 +1,7 @@
 import type { CfWorkingOrderMetadata } from "./cf-import-idempotency";
 import type { ParsedOpenPositionRow } from "./cf-statement";
 
-export type BrokerPortfolioSnapshotSource = "CF_STATEMENT_PDF" | "IBKR_FLEX_XML";
+export type BrokerPortfolioSnapshotSource = "CF_STATEMENT_PDF" | "IBKR_FLEX_XML" | "SNAPTRADE_SANDBOX";
 
 export type BrokerPortfolioPosition = {
   symbol: string;

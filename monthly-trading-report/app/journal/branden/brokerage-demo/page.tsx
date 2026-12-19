@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SandboxAccount } from "@/lib/demo-sandbox";
 
-type Account = Pick<SandboxAccount,"key"|"name"|"coverage"|"orders"|"balances"> & {transactions:number;positions:SandboxAccount["positions"]["results"]};
+type Account = Pick<SandboxAccount,"key"|"name"|"coverage"|"orders"|"balances"> & {transactions:number;activity:SandboxAccount["transactions"];positions:SandboxAccount["positions"]["results"]};
 type Status = {available:boolean;publicUrl:string;capturedAt:string;accounts:Account[]};
 const money = (value: string | null | undefined, currency="USD") => value==null?"—":Number(value).toLocaleString("en-US",{style:"currency",currency:currency || "USD"});
 const results:Record<string,string>={
@@ -31,7 +31,7 @@ export default function BrokerageDemo(){
   const accounts=status?.accounts||[];
   return <section className="branden-journal-main reviewer-workflow">
     <header className="reviewer-hero">
-      <div><p className="reviewer-kicker">Brokerage integration</p><h1>Brokerage Sync</h1><p>Import holdings, balances and trade history supplied by SnapTrade Sandbox.</p>
+      <div><p className="reviewer-kicker">Brokerage integration</p><h1>Brokerage Sync</h1><p>Explore holdings, balances and transaction history supplied by SnapTrade Sandbox.</p>
       <span className="reviewer-sample"><i aria-hidden="true"/> SnapTrade Sandbox</span></div>
       <aside className="reviewer-position"><dl><div><dt>Accounts</dt><dd>{accounts.length}</dd></div><div><dt>Transactions</dt><dd>{accounts.reduce((sum,a)=>sum+a.transactions,0)}</dd></div></dl></aside>
     </header>
@@ -44,10 +44,17 @@ export default function BrokerageDemo(){
         {accounts.map(account=><div className="reviewer-executions" key={account.key}>
           <h3>{account.name}</h3><p>Equity {money(account.balances.net_value?.amount,account.balances.net_value?.currency)} · {account.transactions} transactions · {account.orders.length} orders</p>
           {account.positions.length>0&&<table><thead><tr><th>Symbol</th><th>Units</th><th>Price</th></tr></thead><tbody>{account.positions.map((p,i)=><tr key={i}><td>{p.instrument.symbol}</td><td>{p.units??"—"}</td><td>{money(p.price,p.currency)}</td></tr>)}</tbody></table>}
+          <details className="reviewer-executions"><summary><strong>Activity history ({account.transactions})</strong></summary>
+            <p>{account.coverage.first || "Earliest available"} to {account.coverage.last || "Latest available"} UTC</p>
+            <table><thead><tr><th>Date</th><th>Activity</th><th>Symbol</th><th>Units</th><th>Price</th></tr></thead><tbody>{account.activity?.map((t,i)=><tr key={t.transaction_id||i}><td>{t.date?.slice(0,10)}</td><td>{t.type?.replaceAll("_"," ")}</td><td>{t.instrument?.symbol||"—"}</td><td>{Number(t.units)?t.units:"—"}</td><td>{Number(t.price)?money(t.price,t.instrument?.currency):"—"}</td></tr>)}</tbody></table>
+          </details>
+          <details className="reviewer-executions"><summary><strong>Recent orders ({account.orders.length})</strong></summary>
+            <table><thead><tr><th>Symbol</th><th>Status</th></tr></thead><tbody>{account.orders.map((o,i)=><tr key={i}><td>{o.symbol}</td><td>{o.status.replaceAll("_"," ")}</td></tr>)}</tbody></table>
+          </details>
         </div>)}
       </section>
       <aside className="reviewer-workflow-aside">
-        <section className="reviewer-panel"><h2>Connect with OAuth</h2><p>Authorize access to your SnapTrade Personal Sandbox.</p>
+        <section className="reviewer-panel"><h2>Connect with OAuth</h2><p>Explore a captured Sandbox snapshot or authorize your own Sandbox account to refresh data.</p>
           {status?.available?<form action="/api/demo/snaptrade/start" method="post"><button className="reviewer-primary" type="submit">{accounts.length?"Refresh Sandbox data":"Connect SnapTrade Sandbox"}</button></form>:status&&<Link className="reviewer-secondary" href={status.publicUrl}>Open OAuth-enabled demo</Link>}
           {result&&<p className="reviewer-oauth-result" role="status" data-verified={result==="verified"}>{results[result]||"Authorization did not complete."}</p>}
         </section>

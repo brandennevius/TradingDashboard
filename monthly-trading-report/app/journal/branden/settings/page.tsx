@@ -171,7 +171,7 @@ function HistoricalImport({rows}:{rows:AccountLink[]}) {
   }
   return <article id="historical-import" className="branden-settings-card">
     <h2>Import historical trades</h2>
-    <p>Choose a simulated brokerage account and date range to reconstruct closed trades in a separate analysis portfolio. Historical portfolios are excluded from All live portfolios.</p>
+    <p>Choose a SnapTrade Sandbox account and date range to reconstruct closed trades in a separate analysis portfolio. Historical portfolios are excluded from All live portfolios.</p>
     <form method="post" action={selected?.enabled ? "/api/snaptrade/history" : "/api/snaptrade/start"}>
       <input type="hidden" name="mode" value="history" />
       <div className="settings-history-fields">

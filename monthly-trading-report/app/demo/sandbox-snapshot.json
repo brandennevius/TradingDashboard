@@ -1,1 +1,712 @@
-{"source":"SnapTrade Sandbox","capturedAt":"","accounts":[]}
+{
+  "source": "SnapTrade Sandbox",
+  "capturedAt": "2026-12-19T13:48:30.729Z",
+  "accounts": [
+    {
+      "key": "sandbox-84472cf5f93afdb57879",
+      "name": "Sandbox account 1",
+      "coverage": {
+        "first": "2026-11-20",
+        "last": "2026-12-18",
+        "initialComplete": true
+      },
+      "transactions": [
+        {
+          "transaction_id": "39e52527d74890d18841",
+          "date": "2026-12-17T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "10",
+          "price": "180.5",
+          "fee": "0",
+          "instrument": {
+            "symbol": "AAPL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "a836768d96f6b0dab1d5",
+          "date": "2026-12-15T02:11:19.728832Z",
+          "type": "FEE",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "f99ce3b27a84e82bfe0e",
+          "date": "2026-12-15T02:11:19.728832Z",
+          "type": "SELL",
+          "units": "-0.5",
+          "price": "2600",
+          "fee": "0",
+          "instrument": {
+            "symbol": "ETH",
+            "kind": "crypto",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "aee3aa79a700ce3dcea4",
+          "date": "2026-12-14T02:11:19.728832Z",
+          "type": "SELL",
+          "units": "-5",
+          "price": "240",
+          "fee": "0",
+          "instrument": {
+            "symbol": "TSLA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "c9cf36fe896758f98864",
+          "date": "2026-12-10T02:11:19.728832Z",
+          "type": "REI",
+          "units": "0.0692",
+          "price": "180.5",
+          "fee": "0",
+          "instrument": {
+            "symbol": "AAPL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "567929441c7c0e06bff5",
+          "date": "2026-12-09T02:11:19.728832Z",
+          "type": "DIVIDEND",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "AAPL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "90c492fae91d671d3425",
+          "date": "2026-12-08T02:11:19.728832Z",
+          "type": "TAX",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "AAPL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "9a970a5a2b9cde87f1ae",
+          "date": "2026-12-07T02:11:19.728832Z",
+          "type": "STOCK_DIVIDEND",
+          "units": "0.5",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "MSFT",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "5c56f6dd4f3adfb77ee3",
+          "date": "2026-12-06T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "40",
+          "price": "150",
+          "fee": "0",
+          "instrument": {
+            "symbol": "SOL",
+            "kind": "crypto",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "fc52f3501c7161bc192d",
+          "date": "2026-12-06T02:11:19.728832Z",
+          "type": "REBATE",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "65727e9fb9364de953fe",
+          "date": "2026-12-05T02:11:19.728832Z",
+          "type": "RETURN_OF_CAPITAL",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "MSFT",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "373df978be152e1f8453",
+          "date": "2026-12-04T02:11:19.728832Z",
+          "type": "SPLIT",
+          "units": "16",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "TSLA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "7c73c165ffbec55990d6",
+          "date": "2026-12-03T02:11:19.728832Z",
+          "type": "SPINOFF",
+          "units": "2",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "MSFT",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "288841e4e712a234b837",
+          "date": "2026-12-02T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "15",
+          "price": "540",
+          "fee": "0",
+          "instrument": {
+            "symbol": "SPY",
+            "kind": "etf",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "55b197a7fb9d0fd8dbe4",
+          "date": "2026-12-01T02:11:19.728832Z",
+          "type": "ADJUSTMENT",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "68433fc9a8cb9e9c276d",
+          "date": "2026-11-30T02:11:19.728832Z",
+          "type": "REVERSE_SPLIT",
+          "units": "-2",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "AAPL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "a2fe228dbb21b3f26c92",
+          "date": "2026-11-28T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "1500",
+          "price": "1",
+          "fee": "0",
+          "instrument": {
+            "symbol": "USDC",
+            "kind": "crypto",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "f9c83c1648bea673f761",
+          "date": "2026-11-27T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "3",
+          "price": "2400",
+          "fee": "0",
+          "instrument": {
+            "symbol": "ETH",
+            "kind": "crypto",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "6aab31ed889543f155d8",
+          "date": "2026-11-24T02:11:19.728832Z",
+          "type": "CONTRIBUTION",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "4fbb1fe84451168365dd",
+          "date": "2026-11-20T02:11:19.728832Z",
+          "type": "BUY",
+          "units": "0.25",
+          "price": "62000",
+          "fee": "0",
+          "instrument": {
+            "symbol": "BTC",
+            "kind": "crypto",
+            "currency": "USD"
+          }
+        }
+      ],
+      "balances": {
+        "net_value": {
+          "currency": "USD",
+          "amount": "68851.25"
+        },
+        "cash": [
+          {
+            "currency": "USD",
+            "amount": "25000"
+          }
+        ],
+        "buying_power": null,
+        "data_freshness": {
+          "as_of": "2026-12-19T13:48:31Z"
+        }
+      },
+      "positions": {
+        "results": [
+          {
+            "instrument": {
+              "symbol": "AAPL",
+              "kind": "stock",
+              "currency": "USD"
+            },
+            "units": "5",
+            "price": "180.5",
+            "cost_basis": "175",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "MSFT",
+              "kind": "stock",
+              "currency": "USD"
+            },
+            "units": "10",
+            "price": "410",
+            "cost_basis": "395",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "TSLA",
+              "kind": "stock",
+              "currency": "USD"
+            },
+            "units": "8",
+            "price": "240",
+            "cost_basis": "250",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "SPY",
+              "kind": "etf",
+              "currency": "USD"
+            },
+            "units": "15",
+            "price": "558.25",
+            "cost_basis": "540",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "BTC",
+              "kind": "crypto",
+              "currency": "USD"
+            },
+            "units": "0.25",
+            "price": "59000",
+            "cost_basis": "62000",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "ETH",
+              "kind": "crypto",
+              "currency": "USD"
+            },
+            "units": "2.5",
+            "price": "2650",
+            "cost_basis": "2400",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "SOL",
+              "kind": "crypto",
+              "currency": "USD"
+            },
+            "units": "40",
+            "price": "142",
+            "cost_basis": "150",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "USDC",
+              "kind": "crypto",
+              "currency": "USD"
+            },
+            "units": "1500",
+            "price": "1",
+            "cost_basis": "1",
+            "currency": "USD",
+            "cash_equivalent": false
+          }
+        ],
+        "data_freshness": {
+          "as_of": "2026-12-19T13:48:31Z"
+        }
+      },
+      "orders": [
+        {
+          "symbol": "MSFT",
+          "status": "PENDING",
+          "quantity": null
+        },
+        {
+          "symbol": "AAPL",
+          "status": "EXECUTED",
+          "quantity": null
+        },
+        {
+          "symbol": "ETH",
+          "status": "EXECUTED",
+          "quantity": null
+        },
+        {
+          "symbol": "TSLA",
+          "status": "EXECUTED",
+          "quantity": null
+        },
+        {
+          "symbol": "BTC",
+          "status": "PENDING",
+          "quantity": null
+        },
+        {
+          "symbol": "AAPL",
+          "status": "CANCELED",
+          "quantity": null
+        }
+      ]
+    },
+    {
+      "key": "sandbox-350e85269b5ad9892934",
+      "name": "Sandbox account 2",
+      "coverage": {
+        "first": "2026-11-19",
+        "last": "2026-12-18",
+        "initialComplete": true
+      },
+      "transactions": [
+        {
+          "transaction_id": "3096fbbb259c37addb4e",
+          "date": "2026-12-16T02:11:19.847470Z",
+          "type": "WITHDRAWAL",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "c1e0a1fdbfba9fc6f03f",
+          "date": "2026-12-13T02:11:19.847470Z",
+          "type": "TRANSFER",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "570d2bd8bf50af83091d",
+          "date": "2026-12-12T02:11:19.847470Z",
+          "type": "BUY",
+          "units": "20",
+          "price": "120",
+          "fee": "0",
+          "instrument": {
+            "symbol": "NVDA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "40c8c9fad24669fa0fb4",
+          "date": "2026-12-11T02:11:19.847470Z",
+          "type": "EXTERNAL_ASSET_TRANSFER_OUT",
+          "units": "-2",
+          "price": "120",
+          "fee": "0",
+          "instrument": {
+            "symbol": "NVDA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "271a64507b13957c0358",
+          "date": "2026-12-07T02:11:19.847470Z",
+          "type": "DIVIDEND",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "FXAIX",
+            "kind": "mutualfund",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "abd20703c5d096ec4c05",
+          "date": "2026-11-29T02:11:19.847470Z",
+          "type": "INTEREST",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "d4e74716092877aa8f55",
+          "date": "2026-11-28T02:11:19.847470Z",
+          "type": "DISTRIBUTION",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "901d044d89f67f16a706",
+          "date": "2026-11-27T02:11:19.847470Z",
+          "type": "EXTERNAL_ASSET_TRANSFER_IN",
+          "units": "3",
+          "price": "170",
+          "fee": "0",
+          "instrument": {
+            "symbol": "GOOGL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "9632f7d5164ce9771254",
+          "date": "2026-11-26T02:11:19.847470Z",
+          "type": "INTERNAL_CASH_TRANSFER_IN",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "5bfbf7ff80604e89fc06",
+          "date": "2026-11-25T02:11:19.847470Z",
+          "type": "STOCK_MERGER",
+          "units": "4",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "NVDA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "1503109f2479eff04774",
+          "date": "2026-11-23T02:11:19.847470Z",
+          "type": "BUY",
+          "units": "3500",
+          "price": "1",
+          "fee": "0",
+          "instrument": {
+            "symbol": "SPAXX",
+            "kind": "mutualfund",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "d5cd139f0df473f523a9",
+          "date": "2026-11-23T02:11:19.847470Z",
+          "type": "INTERNAL_CASH_TRANSFER_OUT",
+          "units": "0",
+          "price": "0",
+          "fee": "0",
+          "instrument": {
+            "symbol": "",
+            "kind": "",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "7bbd123bfd9f0181b52f",
+          "date": "2026-11-22T02:11:19.847470Z",
+          "type": "INTERNAL_ASSET_TRANSFER_IN",
+          "units": "1",
+          "price": "170",
+          "fee": "0",
+          "instrument": {
+            "symbol": "GOOGL",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "c70fa520876acb130ee8",
+          "date": "2026-11-21T02:11:19.847470Z",
+          "type": "INTERNAL_ASSET_TRANSFER_OUT",
+          "units": "-1",
+          "price": "120",
+          "fee": "0",
+          "instrument": {
+            "symbol": "NVDA",
+            "kind": "stock",
+            "currency": "USD"
+          }
+        },
+        {
+          "transaction_id": "7b9d845c96aea9072704",
+          "date": "2026-11-19T02:11:19.847470Z",
+          "type": "BUY",
+          "units": "120.5432",
+          "price": "178",
+          "fee": "0",
+          "instrument": {
+            "symbol": "FXAIX",
+            "kind": "mutualfund",
+            "currency": "USD"
+          }
+        }
+      ],
+      "balances": {
+        "net_value": {
+          "currency": "USD",
+          "amount": "36774.6"
+        },
+        "cash": [
+          {
+            "currency": "USD",
+            "amount": "12500"
+          }
+        ],
+        "buying_power": null,
+        "data_freshness": {
+          "as_of": "2026-12-19T13:48:31Z"
+        }
+      },
+      "positions": {
+        "results": [
+          {
+            "instrument": {
+              "symbol": "NVDA",
+              "kind": "stock",
+              "currency": "USD"
+            },
+            "units": "12",
+            "price": "120",
+            "cost_basis": "115",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "GOOGL",
+              "kind": "stock",
+              "currency": "USD"
+            },
+            "units": "3",
+            "price": "170",
+            "cost_basis": "165",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "FXAIX",
+              "kind": "mutualfund",
+              "currency": "USD"
+            },
+            "units": "120.5432",
+            "price": "185.2",
+            "cost_basis": "178",
+            "currency": "USD",
+            "cash_equivalent": false
+          },
+          {
+            "instrument": {
+              "symbol": "SPAXX",
+              "kind": "mutualfund",
+              "currency": "USD"
+            },
+            "units": "3500",
+            "price": "1",
+            "cost_basis": "1",
+            "currency": "USD",
+            "cash_equivalent": true
+          }
+        ],
+        "data_freshness": {
+          "as_of": "2026-12-19T13:48:30Z"
+        }
+      },
+      "orders": [
+        {
+          "symbol": "NVDA",
+          "status": "PARTIALLY_EXECUTED",
+          "quantity": null
+        }
+      ]
+    }
+  ]
+}

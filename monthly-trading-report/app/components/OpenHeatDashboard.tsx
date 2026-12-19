@@ -234,7 +234,7 @@ export function buildOpenPositionRiskRow(
   const entryPrice = positive(brokerPosition?.entryPrice) ?? positive(trade.avgEntry) ?? 0;
   const marketPrice = positive(price?.price);
   const statementPrice = positive(brokerPosition?.currentPrice);
-  const currentPrice = marketPrice ?? statementPrice;
+  const currentPrice = brokerSnapshot?.source === "SNAPTRADE_SANDBOX" ? statementPrice : marketPrice ?? statementPrice;
   const stopPrice = trade.importSource === "ibkr-flex-xml"
     ? positive(trade.stopPrice)
     : positive(brokerPosition?.stopPrice) ?? positive(trade.stopPrice);
@@ -315,7 +315,8 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
   );
   const importedMeta = activePortfolio ? portfolioMeta?.[activePortfolio] : pickLatestImportedMeta(portfolioMeta);
   const accountBalance = positive(brokerSnapshot?.balance) ?? positive(importedMeta?.currentEquity);
-  const accountEquity = positive(brokerSnapshot?.currentEquity)
+  const sandboxEquity = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? brokerPortfolioSnapshots.filter(s=>matchesPortfolioScope(s.portfolioTag,activePortfolio)).reduce((sum,s)=>sum+(s.currentEquity||0),0) : 0;
+  const accountEquity = positive(sandboxEquity) ?? positive(brokerSnapshot?.currentEquity)
     ?? positive(brokerSnapshot?.statementEquity)
     ?? positive(importedMeta?.statementEquity);
   const importedPnl = Number(brokerSnapshot?.floatingPnl ?? importedMeta?.floatingPnl);
@@ -343,7 +344,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
     let isMounted = true;
 
     async function loadPrices() {
-      if (!symbols.length) {
+      if (!symbols.length || process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1") {
         setPrices({});
         return;
       }
@@ -370,16 +371,17 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
 
   const riskRows = useMemo(
     () => openPositions.map((trade) => {
-      const brokerPosition = brokerPositionForTrade(brokerSnapshot, trade);
+      const sourceSnapshot = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? brokerPortfolioSnapshots.find(s=>s.portfolioTag===trade.portfolioTag) : brokerSnapshot;
+      const brokerPosition = brokerPositionForTrade(sourceSnapshot, trade);
       return buildOpenPositionRiskRow(
         trade,
         prices[trade.symbol],
         accountEquity,
         brokerPosition,
-        brokerPosition ? brokerSnapshot : undefined
+        brokerPosition ? sourceSnapshot : undefined
       );
     }),
-    [openPositions, prices, accountEquity, brokerSnapshot]
+    [openPositions, prices, accountEquity, brokerSnapshot, brokerPortfolioSnapshots]
   );
 
   const missingRiskCount = riskRows.filter((row) => row.status === "missing").length;

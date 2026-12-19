@@ -17,6 +17,8 @@ type Props = {
   trades: TradeLogEntry[];
   activePortfolio: string;
   portfolioMeta?: Record<string, PortfolioMeta>;
+  brokerEquity?: number | null;
+  brokerMarks?: Record<string, number>;
 };
 
 type Candle = {
@@ -132,7 +134,7 @@ function capStatus(weightPct: number, maxPct: number, hasData: boolean) {
   return "Under cap";
 }
 
-export default function RprpSizer({ trades, activePortfolio, portfolioMeta }: Props) {
+export default function RprpSizer({ trades, activePortfolio, portfolioMeta, brokerEquity, brokerMarks }: Props) {
   const [profiles, setProfiles] = useState<Record<string, PriceProfile>>({});
   const [newSymbol, setNewSymbol] = useState("");
   const [analyzedSymbol, setAnalyzedSymbol] = useState("");
@@ -172,11 +174,11 @@ export default function RprpSizer({ trades, activePortfolio, portfolioMeta }: Pr
       holdingsBySymbol.reduce((sum, holding) => {
         const profile = profiles[holding.symbol];
         const fallbackPrice = holding.shares ? holding.avgEntryValue / holding.shares : 0;
-        return sum + holding.shares * (profile?.price || fallbackPrice);
+        return sum + holding.shares * (brokerMarks?.[holding.symbol] || profile?.price || fallbackPrice);
       }, 0),
-    [holdingsBySymbol, profiles]
+    [holdingsBySymbol, profiles, brokerMarks]
   );
-  const accountEquity = numberValue(manualEquity) || numberValue(meta?.currentEquity) || estimatedPositionValue || 0;
+  const accountEquity = numberValue(manualEquity) || numberValue(brokerEquity) || numberValue(meta?.currentEquity) || estimatedPositionValue || 0;
   const symbolsToLoad = useMemo(
     () => Array.from(new Set([...holdingsBySymbol.map((holding) => holding.symbol), analyzedSymbol].filter(Boolean))),
     [analyzedSymbol, holdingsBySymbol]
@@ -244,7 +246,7 @@ export default function RprpSizer({ trades, activePortfolio, portfolioMeta }: Pr
     return holdingsBySymbol.map((holding) => {
       const profile = profiles[holding.symbol];
       const fallbackPrice = holding.shares ? holding.avgEntryValue / holding.shares : 0;
-      const latestPrice = profile?.price || fallbackPrice;
+      const latestPrice = brokerMarks?.[holding.symbol] || profile?.price || fallbackPrice;
       const value = holding.shares * latestPrice;
       return {
         symbol: holding.symbol,
@@ -255,7 +257,7 @@ export default function RprpSizer({ trades, activePortfolio, portfolioMeta }: Pr
         price: latestPrice
       };
     });
-  }, [accountEquity, holdingsBySymbol, profiles]);
+  }, [accountEquity, holdingsBySymbol, profiles, brokerMarks]);
 
   const selectedColumn = rprpColumns[selectedColumnIndex];
   const analyzedProfile = analyzedSymbol ? profiles[analyzedSymbol] : undefined;

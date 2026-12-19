@@ -5,14 +5,15 @@ import { accountHistory, completedDay } from "./snaptrade-history-coverage";
 import { readHistory, reconstructHistory } from "./snaptrade-history";
 import { snapshot, type BrokerRow } from "./broker-exposure";
 import type { Activity } from "./snaptrade-preview";
-import type { TradeLogEntry } from "./types";
+import type { TradeLogEntry, TradeExecution } from "./types";
+import type { BrokerPortfolioSnapshot } from "./broker-portfolio-snapshot";
 import sample from "@/app/demo/sample.json";
 import fixture from "@/app/demo/sandbox-snapshot.json";
 
 export type SandboxAccount = {
   key: string; name: string; coverage: ReturnType<typeof accountHistory>;
   transactions: Activity[]; balances: Parameters<typeof snapshot>[0];
-  positions: Parameters<typeof snapshot>[1] & {results: (Parameters<typeof snapshot>[1]["results"][number] & {cost_basis?: string | null})[]};
+  positions: Omit<Parameters<typeof snapshot>[1],"results"> & {results: (Parameters<typeof snapshot>[1]["results"][number] & {cost_basis?: string | null})[]};
   orders: {symbol:string;status:string;quantity:string|null}[];
 };
 export type SandboxDataset = { source: "SnapTrade Sandbox"; capturedAt: string; accounts: SandboxAccount[] };
@@ -101,11 +102,15 @@ function holdingTrade(account:SandboxAccount,position:SandboxAccount["positions"
   const units=Number(position.units),basis=Number(position.cost_basis);
   if(position.cash_equivalent || !["stock","etf"].includes(position.instrument.kind) || !units || position.cost_basis==null || basis<=0 || position.currency!=="USD" || !position.instrument.symbol)return null;
   const symbol=position.instrument.symbol.toUpperCase();
+  const related=account.transactions.filter(t=>t.instrument?.symbol?.toUpperCase()===symbol);
+  const fill=related.length===1 && related[0].type==="BUY" && units>0 && Number(related[0].units)===units && Number(related[0].price)===basis ? related[0] : undefined;
+  const entryDate=fill?.date?.slice(0,10)||"";
+  const executions:TradeExecution[]=fill && entryDate ? [{id:fill.transaction_id!,sourceKey:"snaptrade:"+fill.transaction_id,source:"snaptrade",type:"ENTRY",side:"LONG",date:entryDate,time:"",shares:units,price:basis,pnl:0,commission:Number(fill.fee)||0}] : [];
   return {id:"holding-"+digest(account.key+":"+symbol),userId:"branden",importSource:"snaptrade-position",importRowKey:"",
-    symbol,side:units>0?"LONG":"SHORT",status:"OPEN",entryDate:"",exitDate:"",openTime:"",closeTime:"",avgEntry:basis,exitPrice:0,
+    symbol,side:units>0?"LONG":"SHORT",status:"OPEN",entryDate,exitDate:"",openTime:"",closeTime:"",avgEntry:basis,exitPrice:0,
     stopPrice:0,takeProfitPrice:0,shares:Math.abs(units),commission:0,usedMargin:0,risk:0,pnl:0,rMultiple:0,returnPercent:0,daysInTrade:0,
     setupTags:[],mistakeTags:[],customTags:["Sandbox"],manualGrade:"",portfolioTag:account.name,emotion:"",tradeQuality:"",checklistItems:[],
-    notes:"Current SnapTrade Sandbox holding. Original entry date and fills are unavailable for this position.",screenshots:[],chartLinks:[],executions:[],
+    notes:fill?"SnapTrade Sandbox position reconciled with its matching acquisition.":"Current SnapTrade Sandbox holding. Original entry date and fills are unavailable for this position.",screenshots:[],chartLinks:[],executions,
     hidden:false,groupId:"",groupRole:"none",createdAt:capturedAt,updatedAt:capturedAt};
 }
 
@@ -116,12 +121,30 @@ export function sandboxJournal(dataset:SandboxDataset) {
     return [...closed,...holdings];
   });
   const portfolios=dataset.accounts.map(a=>a.name);
-  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:sample.setupChecklists,trades,portfolios,defaultPortfolio:"",portfolioMeta:{},brokerPortfolioSnapshots:[],equityHistory:[]};
+  const portfolioMeta=Object.fromEntries(dataset.accounts.flatMap(a=>{
+    const equity=a.balances.net_value;
+    return equity?.currency==="USD"&&equity.amount!=null ? [[a.name,{currentEquity:Number(equity.amount),statementEquity:Number(equity.amount),equitySource:"SnapTrade Sandbox",equityUpdatedAt:dataset.capturedAt,equityStatementDate:dataset.capturedAt.slice(0,10)}]] : [];
+  }));
+  const brokerPortfolioSnapshots:BrokerPortfolioSnapshot[]=dataset.accounts.map(a=>({
+    userId:"branden",portfolioTag:a.name,coverageDate:dataset.capturedAt.slice(0,10),sourceHash:a.key,sourceFilename:"SnapTrade Sandbox",
+    source:"SNAPTRADE_SANDBOX",importedAt:dataset.capturedAt,balance:null,currentEquity:portfolioMeta[a.name]?.currentEquity??null,
+    statementEquity:portfolioMeta[a.name]?.currentEquity??null,floatingPnl:null,workingOrders:[],
+    openPositions:a.positions.results.filter(p=>!p.cash_equivalent && ["stock","etf"].includes(p.instrument.kind) && p.currency==="USD" && Number(p.units)).map(p=>({
+      symbol:p.instrument.symbol.toUpperCase(),side:Number(p.units)>0?"LONG":"SHORT",shares:Math.abs(Number(p.units)),entryDate:"",
+      entryPrice:p.cost_basis==null?null:Number(p.cost_basis),currentPrice:p.price==null?null:Number(p.price),usedMargin:null,stopPrice:null,takeProfitPrice:null,floatingPnl:null,commission:null
+    }))
+  }));
+  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:sample.setupChecklists,trades,portfolios,defaultPortfolio:"",portfolioMeta,brokerPortfolioSnapshots,equityHistory:[]};
 }
 export function sandboxExposure(dataset:SandboxDataset,trades:TradeLogEntry[]):BrokerRow[] {
   return dataset.accounts.map(a=>{
     const journal=new Map<string,number>();
     for(const trade of trades.filter(t=>t.status==="OPEN"&&t.portfolioTag===a.name))journal.set(trade.symbol,(journal.get(trade.symbol)||0)+trade.shares*(trade.side==="LONG"?1:-1));
-    return {portfolio:a.name,pnl:trades.filter(t=>t.portfolioTag===a.name).reduce((sum,t)=>sum+t.pnl,0),authorization:"SnapTrade Sandbox · read-only capture",lastSync:dataset.capturedAt||null,failure:null,review:"Open holdings are based on the captured position snapshot.",snapshot:snapshot(a.balances,a.positions,journal)};
+    const positions=a.positions.results.filter(p=>!p.cash_equivalent&&p.instrument.kind!=="cash");
+    const allPositionsKnown=positions.every(p=>p.currency==="USD"&&p.units!=null&&p.price!=null);
+    const invested=allPositionsKnown?positions.reduce((sum,p)=>sum+Math.abs(Number(p.units)*Number(p.price)),0):null;
+    const equityPositions={...a.positions,results:a.positions.results.filter(p=>["stock","etf"].includes(p.instrument.kind))};
+    const brokerSnapshot=snapshot(a.balances,equityPositions,journal);
+    return {portfolio:a.name,pnl:trades.filter(t=>t.portfolioTag===a.name).reduce((sum,t)=>sum+t.pnl,0),authorization:"SnapTrade Sandbox · read-only capture",lastSync:dataset.capturedAt||null,failure:null,review:"Open stock and ETF holdings use the captured position snapshot. Other assets are included in gross exposure.",snapshot:{...brokerSnapshot,invested}};
   });
 }

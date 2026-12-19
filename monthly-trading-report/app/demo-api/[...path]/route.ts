@@ -56,7 +56,7 @@ export async function GET(request: NextRequest, context: Context) {
       available: Boolean(demoOAuthConfig(request.nextUrl.origin)),
       publicUrl: demoOAuthOrigin + demoOAuthPage,
       capturedAt:dataset.capturedAt,
-      accounts:dataset.accounts.map(a=>({key:a.key,name:a.name,coverage:a.coverage,transactions:a.transactions.length,positions:a.positions.results,orders:a.orders,balances:a.balances}))
+      accounts:dataset.accounts.map(a=>({key:a.key,name:a.name,coverage:a.coverage,transactions:a.transactions.length,activity:a.transactions,positions:a.positions.results,orders:a.orders,balances:a.balances}))
     });
     case "demo/snaptrade/callback": return oauthCallback(request);
     case "demo/sandbox/export": return respond(dataset);

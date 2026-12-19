@@ -180,7 +180,7 @@ function rangedExitExecutions(trade: TradeLogEntry, startDate: string, endDate: 
 
 function tradeHasRangeActivity(trade: TradeLogEntry, startDate: string, endDate: string) {
   if (rangedExitExecutions(trade, startDate, endDate).length) return true;
-  const activityDate = trade.exitDate || trade.entryDate;
+  const activityDate = trade.exitDate || trade.entryDate || (trade.importSource === "snaptrade-position" ? trade.createdAt.slice(0,10) : "");
   return dateInRange(activityDate, startDate, endDate);
 }
 

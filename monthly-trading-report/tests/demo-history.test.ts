@@ -32,3 +32,22 @@ test("Sandbox snapshot requires a valid signature",()=>{
   assert.deepEqual(decodeDataset(packed,"secret"),dataset);
   assert.equal(decodeDataset(packed,"wrong"),null);
 });
+
+test("captured Sandbox snapshot retains actual positions and activities without inventing closed trades", async()=>{
+  const {default: captured}=await import("../app/demo/sandbox-snapshot.json");
+  const {sandboxJournal,sandboxExposure}=await import("../lib/demo-sandbox");
+  const {totals}=await import("../lib/broker-exposure");
+  const data=captured as SandboxDataset;
+  assert.equal(data.accounts.length,2);
+  assert.equal(data.accounts.reduce((n,a)=>n+a.transactions.length,0),35);
+  assert.equal(data.accounts.reduce((n,a)=>n+a.positions.results.length,0),12);
+  const journal=sandboxJournal(data);
+  assert.equal(journal.trades.filter(t=>t.status!=="OPEN").length,0);
+  assert.equal(journal.trades.length,6);
+  assert.equal(journal.trades.find(t=>t.symbol==="SPY")?.entryDate,"2026-12-02");
+  assert.equal(journal.trades.find(t=>t.symbol==="AAPL")?.entryDate,"");
+  const exposure=totals(sandboxExposure(data,journal.trades));
+  assert.equal(exposure.equity,105625.85);
+  assert.equal(exposure.cash,37500);
+  assert.ok(exposure.invested!==null && exposure.invested>0);
+});

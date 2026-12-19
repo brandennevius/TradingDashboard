@@ -186,10 +186,12 @@ export async function applyHistory(db: Pool, ticket: string) {
 }
 
 const escape = (value: unknown) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-export function renderHistory(report: Awaited<ReturnType<typeof historyPreview>>, simulated = false) {
+export function renderHistory(report: Awaited<ReturnType<typeof historyPreview>>, simulated = false, activity?: Activity[]) {
   const { portfolio, coverage, range, trades, review, outsideRange, total, ticket } = report;
   const rows = trades.map(t => `<tr><td>${escape(t.symbol)}</td><td>${t.start}</td><td>${t.end}</td><td>${t.shares}</td><td>${t.entry.toFixed(2)}</td><td>${t.exit.toFixed(2)}</td><td>${t.pnl.toFixed(2)}</td></tr>`).join("");
   const netPnl=trades.reduce((total,t)=>total+t.pnl,0).toFixed(2);
+  const activityRows=activity?.filter(t=>!range.start || (t.date||"").slice(0,10)>=range.start).map(t=>`<tr><td>${escape(t.date?.slice(0,10)||"—")}</td><td>${escape(t.type?.replaceAll("_"," ")||"—")}</td><td>${escape(t.instrument?.symbol||"—")}</td><td>${escape(t.units && Number(t.units)!==0?t.units:"—")}</td><td>${escape(t.price && Number(t.price)!==0?t.price:"—")}</td><td>${escape(t.fee??"—")}</td></tr>`).join("");
+  const activityTable=activity ? `<h2>Brokerage activity</h2><p>Transactions returned by SnapTrade for the selected dates. Quantities retain their broker-reported sign.</p><div class="table"><table><thead><tr><th>Date (UTC)</th><th>Activity</th><th>Symbol</th><th>Units</th><th>Price</th><th>Fee</th></tr></thead><tbody>${activityRows}</tbody></table></div>` : "";
   const action=trades.length ? `<form method="post" action="/api/snaptrade/history">
     <input type="hidden" name="ticket" value="${ticket}">
     <label><input required type="checkbox" name="confirm" value="yes"> I verified these trades and want to create this separate analysis portfolio.</label>
@@ -200,8 +202,9 @@ export function renderHistory(report: Awaited<ReturnType<typeof historyPreview>>
     <p><strong>${trades.length} closed trades</strong> · $${netPnl} net P&amp;L · ${outsideRange} earlier closed trades excluded</p>
     <p>Available history: ${escape(coverage.first || "Unknown")} through ${escape(coverage.last || "Unknown")}. Only complete USD stock and ETF long cycles are imported. Verify the opening position was flat in the available history. Account-level cash transfers and historical equity are excluded. Missing fills, shorts, ambiguous timestamps, open positions and unsupported activity require review.</p>
     ${review.length ? `<p><strong>Review:</strong> ${escape(review.join(", "))}</p>` : ""}
-    <div class="table"><table><thead><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Shares</th><th>Entry price</th><th>Exit price</th><th>Net P&amp;L</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${action}`);
+    ${trades.length || !simulated ? `<div class="table"><table><thead><tr><th>Symbol</th><th>Entry</th><th>Exit</th><th>Shares</th><th>Entry price</th><th>Exit price</th><th>Net P&amp;L</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+    ${action}
+    ${activityTable}`);
 }
 export function historyPage(content: string, status=200) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Historical import</title><style>body{max-width:1100px;margin:40px auto;padding:0 24px;background:#f5f8f4;color:#203c35;font:16px/1.5 system-ui}h1{font-size:30px}p{max-width:900px}a{color:#18634f}.table{max-height:55vh;overflow:auto;background:white;border:1px solid #d0ddd2;border-radius:8px}table{width:100%;border-collapse:collapse}th{position:sticky;top:0;background:#edf3ed}td,th{text-align:left;padding:10px;border-bottom:1px solid #e2e9e2;white-space:nowrap}form{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:24px 0}button{background:#18634f;color:white;border:0;border-radius:6px;padding:12px 18px;font:inherit;cursor:pointer}</style><a href="/journal/branden/settings">← Back to Settings</a>${content}</html>`, { status, headers: { "Content-Type":"text/html; charset=utf-8", "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer", "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" } });

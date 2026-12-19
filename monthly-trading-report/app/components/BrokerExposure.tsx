@@ -63,7 +63,7 @@ export default function BrokerExposure({ data, health = false }: { data: ReturnT
               {row.snapshot.differences.map((text,index) => <p key={index}>{text}</p>)}</details> : <p>Open quantities match the journal.</p>)}
         </>}
       </div>)}
-      {!simulated && <small>Gross exposure uses absolute stock and ETF market values. A dash indicates missing or unsupported data.</small>}
+      {<small>{simulated ? "Gross exposure includes captured USD positions, excluding cash equivalents. A dash indicates unavailable data." : "Gross exposure uses absolute stock and ETF market values. A dash indicates missing or unsupported data."}</small>}
     </>}
   </section>;
 }

@@ -40,7 +40,7 @@ function encode(state: State) {
 
 function report(value: Spec, dataset: SandboxDataset) {
   const rows = (dataset.accounts.find(a=>a.key===value.account)?.transactions || []).filter(row=>row.date && row.date.slice(0,10)<=value.end);
-  return {...reconstructHistory(rows,value.account,value),total:rows.length};
+  return {...reconstructHistory(rows,value.account,value),total:rows.length,activity:rows};
 }
 
 export function previewDemoHistory(state: State, request: unknown, dataset: SandboxDataset) {
@@ -49,7 +49,7 @@ export function previewDemoHistory(state: State, request: unknown, dataset: Sand
   if(state.imports.some(p=>p.name.toLowerCase()===value.name.toLowerCase())) throw new HistoryError("That historical portfolio already exists. Choose a different name.");
   const result=report(value,dataset);
   const ticket=randomUUID();
-  const response=renderHistory({ticket,portfolio,range:value,coverage:dataset.accounts.find(a=>a.key===value.account)!.coverage,...result},true);
+  const response=renderHistory({ticket,portfolio,range:value,coverage:dataset.accounts.find(a=>a.key===value.account)!.coverage,...result},true,result.activity);
   return {response,value:encode({...state,pending:result.trades.length ? {...value,ticket,expires:Date.now()+15*60_000} : undefined})};
 }
 
