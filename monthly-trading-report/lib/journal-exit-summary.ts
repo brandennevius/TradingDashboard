@@ -1,3 +1,4 @@
+import { matchesPortfolioScope } from "./historical-portfolio";
 import { analyzeTradeExit, tradeExitAnalysisEligibility, type ExitAnalysisCandle, type TradeExitAnalysis } from "./exit-analysis";
 import type { TradeLogEntry } from "./types";
 
@@ -173,7 +174,7 @@ export async function summarizeJournalExits(
     if (startDate && exitDate < startDate) return false;
     if (endDate && exitDate > endDate) return false;
     if (setup && primarySetup(trade) !== setup) return false;
-    if (portfolio && trade.portfolioTag !== portfolio) return false;
+    if (!matchesPortfolioScope(trade.portfolioTag, portfolio)) return false;
     return true;
   });
 

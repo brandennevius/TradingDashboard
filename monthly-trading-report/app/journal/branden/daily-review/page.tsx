@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
@@ -241,7 +243,7 @@ export default function DailyReviewPage() {
   const brandenTrades = useMemo(
     () =>
       trades.filter(
-        (trade) => trade.userId === "branden" && !trade.hidden && (!activePortfolio || trade.portfolioTag === activePortfolio)
+        (trade) => trade.userId === "branden" && !trade.hidden && (matchesPortfolioScope(trade.portfolioTag, activePortfolio))
       ),
     [activePortfolio, trades]
   );

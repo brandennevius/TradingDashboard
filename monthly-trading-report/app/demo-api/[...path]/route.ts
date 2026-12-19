@@ -1,10 +1,12 @@
+import { applyDemoHistory, demoHistoryCookie, demoHistoryData, previewDemoHistory, readDemoHistory } from "@/lib/demo-history";
+import { historyError } from "@/lib/snaptrade-history";
 import { NextResponse, type NextRequest } from "next/server";
 import { beginDemoOAuth, completeDemoOAuth, demoOAuthConfig, demoOAuthCookie, demoOAuthLifetime, demoOAuthOrigin, demoOAuthPage } from "@/lib/demo-snaptrade-oauth";
 import { applyDemoTradeEdits, demoTradeEditsCookie, readDemoTradeEdits, saveDemoTradeEdits } from "@/lib/demo-trade-edits";
 import { marketTimeframe } from "@/lib/market-data";
 import { summarizeMarketContext } from "@/lib/trade-market-context";
 import { summarizeJournalExits } from "@/lib/journal-exit-summary";
-import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
+import { demoCandles, demoCookie, demoData, demoExcursion, demoGauge, demoHistoryFirst, demoHistoryLast, demoMarketContext, demoReplay, demoStage, stages } from "@/lib/public-journal-demo";
 
 type Context = { params: Promise<{ path: string[] }> };
 const respond = (data: unknown, status = 200) =>
@@ -40,7 +42,7 @@ export async function GET(request: NextRequest, context: Context) {
   const stage = demoStage(request.cookies.get(demoCookie)?.value);
   const edits = readDemoTradeEdits(request.cookies.get(demoTradeEditsCookie)?.value);
   const journal = () => {
-    const data = demoData(stage);
+    const data = demoHistoryData(stage,readDemoHistory(request.cookies.get(demoHistoryCookie)?.value));
     return { ...data, trades: data.trades.map(trade => applyDemoTradeEdits(trade, edits)) };
   };
   switch (path) {
@@ -131,6 +133,27 @@ export async function POST(request: NextRequest, context: Context) {
     response.cookies.set(demoOAuthCookie, cookie, { ...oauthCookieOptions, maxAge: demoOAuthLifetime });
     return response;
   }
+  if (path === "snaptrade/history") {
+    const form=await request.formData().catch(()=>null);
+    if(!form)return respond({error:"Invalid request."},400);
+    const state=readDemoHistory(request.cookies.get(demoHistoryCookie)?.value);
+    const options={path:"/",httpOnly:true,sameSite:"lax",secure:request.nextUrl.protocol==="https:"} as const;
+    try {
+      if(form.get("action")==="coverage")return respond({first:demoHistoryFirst,last:demoHistoryLast,initialComplete:true});
+      const ticket=form.get("ticket");
+      if(ticket){
+        if(form.get("confirm")!=="yes")return respond({error:"Confirm the preview."},400);
+        const saved=applyDemoHistory(state,String(ticket));
+        const response=NextResponse.redirect(new URL("/journal/branden/trade-log?"+new URLSearchParams({portfolio:saved.portfolio,start:saved.start,end:saved.end}),request.nextUrl.origin),303);
+        response.cookies.set(demoHistoryCookie,saved.value,options);
+        return response;
+      }
+      const preview=previewDemoHistory(state,{account:form.get("preview"),start:form.get("start"),end:form.get("end"),name:form.get("name")},demoStage(request.cookies.get(demoCookie)?.value));
+      const response=new NextResponse(preview.response.body,{status:preview.response.status,headers:preview.response.headers});
+      response.cookies.set(demoHistoryCookie,preview.value,options);
+      return response;
+    } catch(error){return historyError(error);}
+  }
   if (path !== "demo/replay") return respond({ error: "The public journal is read-only." }, 403);
   const body = await request.json().catch(() => null);
   const current = demoStage(request.cookies.get(demoCookie)?.value);
@@ -141,7 +164,10 @@ export async function POST(request: NextRequest, context: Context) {
   const response = respond(demoReplay(stage));
   const cookieOptions = { path: "/", httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:" } as const;
   response.cookies.set(demoCookie, stage, cookieOptions);
-  if (body.action === "reset") response.cookies.set(demoTradeEditsCookie, "", { ...cookieOptions, maxAge: 0 });
+  if (body.action === "reset") {
+    response.cookies.set(demoTradeEditsCookie, "", { ...cookieOptions, maxAge: 0 });
+    response.cookies.set(demoHistoryCookie, "", { ...cookieOptions, maxAge: 0 });
+  }
   return response;
 }
 
@@ -151,7 +177,7 @@ export async function PUT(request: NextRequest, context: Context) {
   const path = (await context.params).path;
   if (path.length !== 2 || path[0] !== "trades") return respond({ error: "Not found." }, 404);
   const stage = demoStage(request.cookies.get(demoCookie)?.value);
-  const trade = demoData(stage).trades.find(candidate => candidate.id === path[1]);
+  const trade = demoHistoryData(stage,readDemoHistory(request.cookies.get(demoHistoryCookie)?.value)).trades.find(candidate => candidate.id === path[1]);
   if (!trade) return respond({ error: "Sample trade not found." }, 404);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ error: "Invalid trade edit." }, 400);

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePortfolioSelection } from "@/lib/portfolio-selection";
+import { isHistoricalPortfolio } from "@/lib/historical-portfolio";
+import { usePortfolioSelection,readPortfolioSelection } from "@/lib/portfolio-selection";
 import BrandenNavIcon from "./BrandenNavIcon";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 
@@ -91,10 +92,12 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
       .then(data => {
         if (cancelled || !data) return;
         setPortfolios(Array.isArray(data.portfolios) ? data.portfolios : []);
-        initializePortfolio(String(data.defaultPortfolio || ""));
+        const current=readPortfolioSelection();
+        if(isHistoricalPortfolio(current) && !data.portfolios?.includes(current)) selectPortfolio(String(data.defaultPortfolio || ""));
+        else initializePortfolio(String(data.defaultPortfolio || ""));
       }).catch(() => { /* Existing selection remains visible if settings fail. */ });
     return () => { cancelled = true; };
-  }, [initializePortfolio]);
+  }, [initializePortfolio,selectPortfolio]);
   const [collapsed, setCollapsed] = useState(false);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
@@ -208,7 +211,7 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
                     {!collapsed ? <label className="branden-sidebar-portfolio-picker">
                       <span>Viewing portfolio</span>
                       <select aria-label="Viewing portfolio" value={portfolio} onChange={event => selectPortfolio(event.target.value)}>
-                        <option value="">All portfolios</option>
+                        <option value="">All live portfolios</option>
                         {Array.from(new Set([...portfolios, portfolio].filter(Boolean))).sort().map(name => <option key={name} value={name}>{name}</option>)}
                       </select>
                     </label> : null}

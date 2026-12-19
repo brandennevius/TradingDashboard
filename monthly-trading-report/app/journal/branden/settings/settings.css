@@ -190,3 +190,28 @@
     gap: 12px;
   }
 }
+
+.journal-settings .settings-history-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.journal-settings .settings-history-fields label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 600;
+  font-size: .85rem;
+}
+.journal-settings .settings-history-fields :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+}
+@media (max-width: 700px) {
+  .journal-settings .settings-history-fields { grid-template-columns: 1fr; }
+}

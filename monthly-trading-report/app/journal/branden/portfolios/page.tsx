@@ -204,7 +204,7 @@ export default function BrandenPortfoliosPage() {
                 <label>
                   Portfolio view
                   <select value={activePortfolio} onChange={(event) => setActivePortfolio(event.target.value)}>
-                    <option value="">All portfolios</option>
+                    <option value="">All live portfolios</option>
                     {portfolioOptions.map((portfolio) => (
                       <option key={portfolio} value={portfolio}>{portfolio}</option>
                     ))}
@@ -217,7 +217,7 @@ export default function BrandenPortfoliosPage() {
                 <label>
                   Default portfolio
                   <select value={defaultPortfolio} onChange={(event) => saveDefault(event.target.value)} disabled={!canEdit || Boolean(deletingPortfolio)}>
-                    <option value="">All portfolios</option>
+                    <option value="">All live portfolios</option>
                     {portfolioOptions.map((portfolio) => (
                       <option key={portfolio} value={portfolio}>{portfolio}</option>
                     ))}

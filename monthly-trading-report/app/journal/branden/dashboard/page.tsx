@@ -1,4 +1,6 @@
 "use client";
+import { isHistoricalPortfolio, matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import Link from "next/link";
@@ -10,7 +12,7 @@ import dynamic from "next/dynamic";
 import PositionSizeChart from "@/app/components/PositionSizeChart";
 import type { AccountEquitySnapshot } from "@/lib/account-equity-history";
 import { defaultDrawdownBudget } from "@/lib/drawdown-budget";
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -138,16 +140,16 @@ function settledCostBasisForRange(trade: TradeLogEntry, startDate: string, endDa
 
 const BREAKEVEN_R_THRESHOLD = 0.1;
 
-function tradeStatusForPnl(pnl: number, closed: boolean, rMultiple = 0): TradeLogEntry["status"] {
+function tradeStatusForPnl(pnl: number, closed: boolean, rMultiple = 0, hasRisk = true): TradeLogEntry["status"] {
   if (!closed) return "OPEN";
-  if (Math.abs(rMultiple) < BREAKEVEN_R_THRESHOLD) return "BREAKEVEN";
+  if (hasRisk && Math.abs(rMultiple) < BREAKEVEN_R_THRESHOLD) return "BREAKEVEN";
   if (pnl > 0) return "WIN";
   if (pnl < 0) return "LOSS";
   return "BREAKEVEN";
 }
 
 function normalizedTradeStatus(trade: TradeLogEntry): TradeLogEntry["status"] {
-  return tradeStatusForPnl(Number(trade.pnl || 0), trade.status !== "OPEN", Number(trade.rMultiple || 0));
+  return tradeStatusForPnl(Number(trade.pnl || 0), trade.status !== "OPEN", Number(trade.rMultiple || 0), trade.risk > 0);
 }
 
 function countsAsSettledTrade(trade: TradeLogEntry) {
@@ -168,7 +170,7 @@ function tradeForRange(trade: TradeLogEntry, startDate: string, endDate: string)
     ...trade,
     pnl,
     rMultiple,
-    status: tradeStatusForPnl(pnl, trade.status !== "OPEN", rMultiple),
+    status: tradeStatusForPnl(pnl, trade.status !== "OPEN", rMultiple, trade.risk > 0),
     exitDate: exits[exits.length - 1]?.date || trade.exitDate
   };
 }
@@ -268,10 +270,20 @@ export default function BrandenDashboardPage() {
   }, [tradeId]);
 
   const visibleTrades = useMemo(() => trades.filter((trade) => trade.userId === "branden" && !trade.hidden), [trades]);
+  const historyScope=useRef("");
+  useEffect(()=>{
+    if(!isHistoricalPortfolio(activePortfolio)){historyScope.current="";return;}
+    if(historyScope.current===activePortfolio)return;
+    const selected=visibleTrades.filter(trade=>trade.portfolioTag===activePortfolio);
+    if(!selected.length)return;
+    historyScope.current=activePortfolio;
+    setStartDate(selected.map(trade=>trade.entryDate).sort()[0]);
+    setEndDate(selected.map(trade=>trade.exitDate||trade.entryDate).sort().at(-1)!);
+  },[activePortfolio,visibleTrades]);
   const filteredTrades = useMemo(
     () =>
       visibleTrades
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => tradeHasRangeActivity(trade, startDate, endDate))
         .map((trade) => tradeForRange(trade, startDate, endDate)),
     [activePortfolio, endDate, startDate, visibleTrades]

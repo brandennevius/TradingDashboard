@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useEffect, useMemo, useState } from "react";
 import type { TradeLogEntry } from "@/lib/types";
@@ -146,7 +148,7 @@ export default function RprpSizer({ trades, activePortfolio, portfolioMeta }: Pr
     () =>
       trades
         .filter((trade) => trade.status === "OPEN")
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio),
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio)),
     [activePortfolio, trades]
   );
 

@@ -153,6 +153,36 @@ export function demoData(stage: Stage) {
     brokerPortfolioSnapshots: [], equityHistory: [] };
 }
 
+export const demoHistoryAccounts = [demoPortfolio, "Demo IRA"];
+export const demoHistoryFirst = "2025-10-01";
+export const demoHistoryLast = marketDate;
+
+// Sample transactions use the same daily candles displayed on their execution charts.
+export function demoHistoryActivities(account: string, stage: Stage): Activity[] {
+  const symbols = account === "Demo IRA" ? ["QQQ", "SPY", "IWM"] : ["MSFT", "AVGO", "COIN", "APP"];
+  const rows: Activity[] = [];
+  for (const [index, symbol] of symbols.entries()) {
+    const candles = marketSeries[symbol];
+    for (let offset = index * 3; offset + 7 < candles.length; offset += 34) {
+      const entry = candles[offset], exit = candles[offset + 7];
+      const count = 5 + index * 3;
+      for (const [type, bar] of [["BUY", entry], ["SELL", exit]] as const) rows.push({
+        transaction_id: `history-${account}-${symbol}-${bar.time}-${type}`,
+        date: bar.time, type, units: String(count), price: String(bar.close), fee: "0.25",
+        instrument: { symbol, kind: account === "Demo IRA" ? "etf" : "stock", currency: "USD" }
+      });
+    }
+  }
+  for (const trade of demoData(stage).trades.filter(t => t.portfolioTag === account && t.side === "LONG")) {
+    for (const fill of trade.executions) rows.push({
+      transaction_id: fill.id, date: fill.date, type: fill.type === "ENTRY" ? "BUY" : "SELL",
+      units: String(fill.shares), price: String(fill.price), fee: String(fill.commission),
+      instrument: { symbol: trade.symbol, kind: "stock", currency: "USD" }
+    });
+  }
+  return rows;
+}
+
 export function demoReplay(stage: Stage) {
   const trade = simulatedTrade(stage);
   return { stage, trade, pending: demoFills[stages.indexOf(stage) + 1] ?? null };

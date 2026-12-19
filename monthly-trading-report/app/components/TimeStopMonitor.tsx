@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useEffect, useMemo, useState } from "react";
 import type { TradeLogEntry } from "@/lib/types";
@@ -281,7 +283,7 @@ export default function TimeStopMonitor({ trades, activePortfolio, compact = fal
     () =>
       trades
         .filter((trade) => trade.status === "OPEN")
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => isEquityLikeSymbol(trade.symbol) && trade.entryDate)
         .sort((a, b) => a.symbol.localeCompare(b.symbol)),
     [trades, activePortfolio]

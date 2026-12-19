@@ -1,4 +1,6 @@
 "use client";
+import { isHistoricalPortfolio, matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
 import "./trade-log.css";
@@ -191,23 +193,23 @@ function tradeForRange(trade: TradeLogEntry, startDate: string, endDate: string)
     ...trade,
     pnl,
     rMultiple,
-    status: tradeStatusForPnl(pnl, trade.status !== "OPEN", rMultiple),
+    status: tradeStatusForPnl(pnl, trade.status !== "OPEN", rMultiple, trade.risk > 0),
     exitDate: exits[exits.length - 1]?.date || trade.exitDate
   };
 }
 
 const BREAKEVEN_R_THRESHOLD = 0.1;
 
-function tradeStatusForPnl(pnl: number, closed: boolean, rMultiple = 0): TradeLogEntry["status"] {
+function tradeStatusForPnl(pnl: number, closed: boolean, rMultiple = 0, hasRisk = true): TradeLogEntry["status"] {
   if (!closed) return "OPEN";
-  if (Math.abs(rMultiple) < BREAKEVEN_R_THRESHOLD) return "BREAKEVEN";
+  if (hasRisk && Math.abs(rMultiple) < BREAKEVEN_R_THRESHOLD) return "BREAKEVEN";
   if (pnl > 0) return "WIN";
   if (pnl < 0) return "LOSS";
   return "BREAKEVEN";
 }
 
 function normalizedTradeStatus(trade: TradeLogEntry): TradeLogEntry["status"] {
-  return tradeStatusForPnl(Number(trade.pnl || 0), trade.status !== "OPEN", Number(trade.rMultiple || 0));
+  return tradeStatusForPnl(Number(trade.pnl || 0), trade.status !== "OPEN", Number(trade.rMultiple || 0), trade.risk > 0);
 }
 
 function countsAsSettledTrade(trade: TradeLogEntry) {
@@ -497,7 +499,12 @@ export default function BrandenTradeLogPage() {
           ? tradeLogData.preferences
           : {}
       );
-      initializePortfolio(String(tradeLogData.defaultPortfolio || ""));
+      const requested=initialStateRef.current?.portfolio;
+      if(requested && isHistoricalPortfolio(requested) && tradeLogData.portfolios?.includes(requested)) {
+        setActivePortfolio(requested);
+        setStartDate(initialStateRef.current!.startDate);
+        setEndDate(initialStateRef.current!.endDate);
+      } else initializePortfolio(String(tradeLogData.defaultPortfolio || ""));
       setIsLoading(false);
     }
 
@@ -544,10 +551,21 @@ export default function BrandenTradeLogPage() {
   );
   const visibleColumns = useMemo(() => activeColumns.filter((column) => column.visible), [activeColumns]);
   const brandenTrades = useMemo(() => trades.filter((trade) => trade.userId === "branden" && !trade.hidden), [trades]);
+  const historyScope=useRef("");
+  useEffect(()=>{
+    if(!isHistoricalPortfolio(activePortfolio)){historyScope.current="";return;}
+    if(historyScope.current===activePortfolio)return;
+    const selected=trades.filter(trade=>trade.portfolioTag===activePortfolio);
+    if(!selected.length)return;
+    historyScope.current=activePortfolio;
+    if(initialStateRef.current?.portfolio===activePortfolio) return;
+    setStartDate(selected.map(trade=>trade.entryDate).sort()[0]);
+    setEndDate(selected.map(trade=>trade.exitDate||trade.entryDate).sort().at(-1)!);
+  },[activePortfolio,trades]);
   const rangeTrades = useMemo(
     () =>
       brandenTrades
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => tradeHasRangeActivity(trade, startDate, endDate))
         .map((trade) => tradeForRange(trade, startDate, endDate)),
     [activePortfolio, brandenTrades, endDate, startDate]
