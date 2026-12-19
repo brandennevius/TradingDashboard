@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
 
@@ -215,7 +217,7 @@ export default function BrandenCalendarPage() {
 
   const brandenTrades = useMemo(() => trades.filter((trade) => trade.userId === "branden" && !trade.hidden), [trades]);
   const filteredTrades = useMemo(
-    () => brandenTrades.filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio),
+    () => brandenTrades.filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio)),
     [activePortfolio, brandenTrades]
   );
   const calendarSummary = useMemo(() => {

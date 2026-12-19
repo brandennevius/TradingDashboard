@@ -1,3 +1,4 @@
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { analyzeTradeExit, tradeExitAnalysisEligibility, type TradeExitAnalysis } from "@/lib/exit-analysis";
@@ -202,7 +203,7 @@ export async function GET(request: Request) {
       if (startDate && exitDate < startDate) return false;
       if (endDate && exitDate > endDate) return false;
       if (setup && primarySetup(trade) !== setup) return false;
-      if (portfolio && trade.portfolioTag !== portfolio) return false;
+      if (!matchesPortfolioScope(trade.portfolioTag, portfolio)) return false;
       return true;
     });
 

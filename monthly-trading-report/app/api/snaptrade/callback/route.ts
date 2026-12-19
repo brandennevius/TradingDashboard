@@ -1,3 +1,4 @@
+import {historyError,historyRange,historyPreview,renderHistory} from "@/lib/snaptrade-history";
 import {enable,event,schema} from "@/lib/snaptrade-daily";
 import {preview,renderPreview} from "@/lib/snaptrade-preview";
 import {remember} from "@/lib/snaptrade-links";
@@ -5,6 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getPool } from "@/lib/store";
 import { attemptCookie, cookiePath, configuration, settings, finishCheck } from "@/lib/snaptrade-check";
+
+export const maxDuration = 90;
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -20,6 +23,14 @@ export async function GET(req: NextRequest) {
       const db = getPool();
       status = config && db ? await finishCheck(db, config, searchParams,
         browser, fetch, async (rows,token,refresh,expires) => {
+          if(key && browser.split(".")[2]==="history"){
+            try {
+              const input=JSON.parse(Buffer.from(browser.split(".")[3]||"","base64url").toString());
+              const range=historyRange(input.start,input.end,input.name);
+              page=renderHistory(await historyPreview(db,key,rows,token,range));
+            } catch(error) { page=historyError(error); }
+            return;
+          }
           if(key && browser.split(".")[2]==="daily"){
             try{await enable(db,key,rows,{access:token,refresh,expires});failure="enabled"}
             catch{failure="enable-failed"}

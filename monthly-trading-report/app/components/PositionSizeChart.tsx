@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 import { useMemo, useState } from "react";
 import { Area, ComposedChart, Line, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from "recharts";
 import type { TradeLogEntry } from "@/lib/types";
@@ -26,7 +28,7 @@ export default function PositionSizeChart({trades,portfolio,startDate,endDate,su
       else localStorage.removeItem(key);
     } catch { /* Optional browser preference. */ }
   }
-  const data=useMemo(()=>buildPositionSizeHistory(trades.filter(t=>!portfolio || t.portfolioTag===portfolio),startDate,endDate,budget),[trades,portfolio,startDate,endDate,budget]);
+  const data=useMemo(()=>buildPositionSizeHistory(trades.filter(t=>matchesPortfolioScope(t.portfolioTag, portfolio)),startDate,endDate,budget),[trades,portfolio,startDate,endDate,budget]);
   const equity = useMemo(() => buildAccountEquityHistory(equityHistory, equityPortfolios, portfolio, startDate, endDate), [equityHistory, equityPortfolios, portfolio, startDate, endDate]);
   const chartPoints = useMemo(() => {
     const recorded = new Map(equity.map(point => [point.date, point.accountEquity]));
@@ -34,7 +36,7 @@ export default function PositionSizeChart({trades,portfolio,startDate,endDate,su
   }, [data.points, equity]);
   const latest=data.points.at(-1), peak=data.points.reduce((max,p)=>Math.max(max,Number(p.total)),0);
   return <article className="trade-chart-panel top-chart position-size-panel">
-    <div className="trade-chart-heading"><div><p className="eyebrow">Position sizing</p><h3>Position size / drawdown</h3><p className="position-size-description">{portfolio || "All portfolios"} · Remaining shares at entry cost, stacked by trade. One drawdown amount applies to the entire date range.</p></div>
+    <div className="trade-chart-heading"><div><p className="eyebrow">Position sizing</p><h3>Position size / drawdown</h3><p className="position-size-description">{portfolio || "All live portfolios"} · Remaining shares at entry cost, stacked by trade. One drawdown amount applies to the entire date range.</p></div>
       <label className="position-size-budget">
         Drawdown budget ($)
         <input type="number" min="0.01" step="any" placeholder={suggestedBudget?.toFixed(2) ?? "Enter amount"} value={budgetText} onChange={event => updateBudget(event.target.value)} />

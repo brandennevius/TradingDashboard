@@ -1,4 +1,6 @@
 "use client";
+import { isHistoricalPortfolio, matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useEffect, useMemo, useState } from "react";
 import type { BrokerPortfolioPosition, BrokerPortfolioSnapshot } from "@/lib/broker-portfolio-snapshot";
@@ -79,7 +81,7 @@ function pickLatestImportedMeta(portfolioMeta: Record<string, PortfolioMeta> | u
     return undefined;
   }
 
-  return Object.values(portfolioMeta)
+  return Object.entries(portfolioMeta).filter(([name])=>!isHistoricalPortfolio(name)).map(([,meta])=>meta)
     .filter((meta) => Number.isFinite(Number(meta.currentEquity)) && Number(meta.currentEquity) > 0)
     .sort((a, b) => {
       const bTime = Date.parse(b.equityUpdatedAt || b.equityStatementDate || "");
@@ -307,7 +309,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
 
   const brokerSnapshot = useMemo(
     () => brokerPortfolioSnapshots
-      .filter((snapshot) => !activePortfolio || snapshot.portfolioTag === activePortfolio)
+      .filter((snapshot) => matchesPortfolioScope(snapshot.portfolioTag, activePortfolio))
       .sort((a, b) => b.coverageDate.localeCompare(a.coverageDate))[0],
     [activePortfolio, brokerPortfolioSnapshots]
   );
@@ -327,7 +329,7 @@ export default function OpenHeatDashboard({ trades, activePortfolio, onSelectTra
     () =>
       trades
         .filter((trade) => trade.status === "OPEN")
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .sort((a, b) => a.symbol.localeCompare(b.symbol)),
     [trades, activePortfolio]
   );

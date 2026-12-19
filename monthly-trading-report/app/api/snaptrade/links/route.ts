@@ -14,7 +14,7 @@ async function handle(req:NextRequest){
     if(req.method==="GET"){
       await prepare(db);
       await schema(db);
-      const result=await db.query(`SELECT l.fingerprint AS key,label,portfolio,checked,s.enabled,
+      const result=await db.query(`SELECT l.fingerprint AS key,label,portfolio,checked,l.history_first,l.history_last,s.enabled,
         (SELECT max(created) FROM snaptrade_events WHERE fingerprint=l.fingerprint AND kind='Sync') AS success
         FROM snaptrade_branden_links l LEFT JOIN snaptrade_schedule s ON s.fingerprint=l.fingerprint
         WHERE portfolio IS NOT NULL OR checked > now()-interval '15 minutes' ORDER BY label`);

@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useDemoPortfolio, demoRead } from "@/lib/demo-portfolio";
 import "./trade-log.css";
@@ -547,7 +549,7 @@ export default function BrandenTradeLogPage() {
   const rangeTrades = useMemo(
     () =>
       brandenTrades
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => tradeHasRangeActivity(trade, startDate, endDate))
         .map((trade) => tradeForRange(trade, startDate, endDate)),
     [activePortfolio, brandenTrades, endDate, startDate]

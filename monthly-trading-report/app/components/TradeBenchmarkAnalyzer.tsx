@@ -1,4 +1,6 @@
 "use client";
+import { matchesPortfolioScope } from "@/lib/historical-portfolio";
+
 
 import { useEffect, useMemo, useState } from "react";
 import type { TradeLogEntry, TradeStatus } from "@/lib/types";
@@ -311,7 +313,7 @@ export default function TradeBenchmarkAnalyzer({ trades, activePortfolio }: Prop
     () =>
       trades
         .filter((trade) => trade.status !== "OPEN")
-        .filter((trade) => !activePortfolio || trade.portfolioTag === activePortfolio)
+        .filter((trade) => matchesPortfolioScope(trade.portfolioTag, activePortfolio))
         .filter((trade) => !startDate || trade.exitDate >= startDate)
         .filter((trade) => !endDate || trade.exitDate <= endDate)
         .filter((trade) => isEquityLikeSymbol(trade.symbol) && trade.entryDate && trade.exitDate)
@@ -481,7 +483,7 @@ export default function TradeBenchmarkAnalyzer({ trades, activePortfolio }: Prop
         <article className="benchmark-card">
           <div className="benchmark-card-head">
             <h4>SPY outcome bucket matrix</h4>
-            <span>{activePortfolio ? activePortfolio : "All portfolios"}</span>
+            <span>{activePortfolio ? activePortfolio : "All live portfolios"}</span>
           </div>
           <div className="benchmark-table-wrap">
             <table className="benchmark-table">

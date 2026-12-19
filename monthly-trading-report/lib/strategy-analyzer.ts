@@ -1,3 +1,4 @@
+import { matchesPortfolioScope } from "./historical-portfolio";
 import type {
   SetupChecklistTemplate,
   TradeChecklistItem,
@@ -238,7 +239,7 @@ export function analyzeStrategy(
       !trade.hidden &&
       trade.groupRole !== "child" &&
       normalize(primaryStrategy(trade)) === normalize(scope.setup) &&
-      (!scope.portfolio || trade.portfolioTag === scope.portfolio) &&
+      (matchesPortfolioScope(trade.portfolioTag, scope.portfolio)) &&
       (!scope.side || trade.side === scope.side) &&
       (!scope.start || trade.entryDate >= scope.start) &&
       (!scope.end || trade.entryDate <= scope.end)

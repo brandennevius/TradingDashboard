@@ -198,7 +198,7 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
                     {!collapsed ? <label className="branden-sidebar-portfolio-picker">
                       <span>Viewing portfolio</span>
                       <select aria-label="Viewing portfolio" value={portfolio} onChange={event => selectPortfolio(event.target.value)}>
-                        <option value="">All portfolios</option>
+                        <option value="">All live portfolios</option>
                         {Array.from(new Set([...portfolios, portfolio].filter(Boolean))).sort().map(name => <option key={name} value={name}>{name}</option>)}
                       </select>
                     </label> : null}
