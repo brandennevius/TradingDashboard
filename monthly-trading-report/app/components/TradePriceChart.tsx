@@ -142,7 +142,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
   }, [symbol, timeframe, loadAttempt]);
 
   const candleTimes = useMemo(() => candles.map((candle) => candle.time), [candles]);
-  const markers = useMemo(() => buildMarkers(props, candleTimes, timeframe), [props, candleTimes, timeframe]);
+  const markers = useMemo(() => demo ? [] : buildMarkers(props, candleTimes, timeframe), [demo, props, candleTimes, timeframe]);
 
   function renderChart(container: HTMLDivElement, height: number): IChartApi | null {
     if (!candles.length) {
@@ -180,7 +180,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
 
     series.setData(candles);
 
-    if (isValidPrice(props.avgEntry)) {
+    if (!demo && isValidPrice(props.avgEntry)) {
       series.createPriceLine({
         price: props.avgEntry,
         color: "#4f7045",
@@ -191,7 +191,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
       });
     }
 
-    if (isValidPrice(props.exitPrice)) {
+    if (!demo && isValidPrice(props.exitPrice)) {
       series.createPriceLine({
         price: props.exitPrice,
         color: "#8c6a4a",
@@ -202,7 +202,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
       });
     }
 
-    if (isValidPrice(props.stopPrice)) {
+    if (!demo && isValidPrice(props.stopPrice)) {
       series.createPriceLine({
         price: props.stopPrice,
         color: "#a65a55",
@@ -213,7 +213,7 @@ export default function TradePriceChart(props: TradePriceChartProps) {
       });
     }
 
-    if (isValidPrice(props.takeProfitPrice)) {
+    if (!demo && isValidPrice(props.takeProfitPrice)) {
       series.createPriceLine({
         price: props.takeProfitPrice,
         color: "#6f8f5f",
@@ -227,13 +227,8 @@ export default function TradePriceChart(props: TradePriceChartProps) {
     createSeriesMarkers(series, markers);
     const scale = chart.timeScale();
     if (demo && candles.length > 70) {
-      const entryTime = tradePeriodCandleTime(props.entryDate, candleTimes, timeframe);
-      const exitTime = tradePeriodCandleTime(props.exitDate, candleTimes, timeframe);
-      const entryIndex = candles.findIndex(candle => candle.time === entryTime);
-      const exitIndex = candles.findIndex(candle => candle.time === exitTime);
-      const recentTrade = entryIndex >= 0;
-      const end = Math.min(candles.length - 1, recentTrade ? Math.max(entryIndex + 18, exitIndex + 10, 58) : candles.length - 1);
-      const start = recentTrade ? Math.min(entryIndex - 12, end - 58) : end - 58;
+      const end = candles.length - 1;
+      const start = end - 58;
       scale.setVisibleLogicalRange({ from: Math.max(0, start), to: end + 6 });
     } else {
       scale.fitContent();

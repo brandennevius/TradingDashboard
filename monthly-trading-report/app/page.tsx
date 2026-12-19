@@ -4064,7 +4064,7 @@ export default function Home() {
       return;
     }
 
-    setStatus(isSampleTradeEditor ? "Sample trade saved in this browser." : `${editTradeForm.symbol.toUpperCase()} trade updated.`);
+    setStatus(isSampleTradeEditor ? "Trade edits saved in this browser." : `${editTradeForm.symbol.toUpperCase()} trade updated.`);
     await loadTrades();
   }
 
@@ -5354,7 +5354,7 @@ export default function Home() {
                   </div>
                   <div className="trade-detail-days-held">
                     <span>Time held</span>
-                    <strong>{editTradeMetrics.daysInTrade} {editTradeMetrics.daysInTrade === 1 ? "day" : "days"}</strong>
+                    <strong>{selectedTrade.importSource === "snaptrade-position" && !editTradeForm.entryDate ? "—" : `${editTradeMetrics.daysInTrade} ${editTradeMetrics.daysInTrade === 1 ? "day" : "days"}`}</strong>
                   </div>
                 </div>
               </div>
@@ -5467,7 +5467,7 @@ export default function Home() {
                     <span className="review-required-marker">*</span> Required field
                   </span>
                 </div>
-                {isSampleTradeEditor && <p>Try manual edits on this sample. Changes stay in this browser’s demo session.</p>}
+                {isSampleTradeEditor && <p>Edit your journal fields. Changes stay in this browser’s demo session.</p>}
                 <div className="trade-form-groups">
                   <div className="trade-field-block">
                     <h4>Trade</h4>
@@ -6011,7 +6011,7 @@ export default function Home() {
                       Reset changes
                     </button>
                     {isSampleTradeEditor ? (
-                      <button className="trade-muted-button" type="button" onClick={() => void restoreSampleTrade()}>Restore sample</button>
+                      <button className="trade-muted-button" type="button" onClick={() => void restoreSampleTrade()}>Restore imported trade</button>
                     ) : <>
                       <button className="trade-muted-button" type="button" onClick={() => updateTradeVisibility([selectedTrade], true)}>Hide trade</button>
                       <button className="trade-danger-button" type="button" onClick={() => removeTrade(selectedTrade)}>Delete trade</button>
@@ -6026,8 +6026,8 @@ export default function Home() {
 
             <article className="trade-detail-section trade-price-chart-section">
               <div className="trade-chart-heading">
-                <h3>{editTradeForm.symbol ? `${editTradeForm.symbol.toUpperCase()} execution chart` : "Execution chart"}</h3>
-                {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <small>Simulated prices</small>}
+                <h3>{editTradeForm.symbol ? `${editTradeForm.symbol.toUpperCase()} ${process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" ? "market chart" : "execution chart"}` : "Chart"}</h3>
+                {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <small>External market prices · Sandbox fills are shown above</small>}
               </div>
               <TradePriceChart
                 symbol={editTradeForm.symbol}

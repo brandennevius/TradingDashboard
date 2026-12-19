@@ -7,7 +7,7 @@ import { snapshot, type BrokerRow } from "./broker-exposure";
 import type { Activity } from "./snaptrade-preview";
 import type { TradeLogEntry, TradeExecution } from "./types";
 import type { BrokerPortfolioSnapshot } from "./broker-portfolio-snapshot";
-import sample from "@/app/demo/sample.json";
+import setupTemplates from "@/app/demo/setup-templates.json";
 import fixture from "@/app/demo/sandbox-snapshot.json";
 
 export type SandboxAccount = {
@@ -134,7 +134,7 @@ export function sandboxJournal(dataset:SandboxDataset) {
       entryPrice:p.cost_basis==null?null:Number(p.cost_basis),currentPrice:p.price==null?null:Number(p.price),usedMargin:null,stopPrice:null,takeProfitPrice:null,floatingPnl:null,commission:null
     }))
   }));
-  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:sample.setupChecklists,trades,portfolios,defaultPortfolio:"",portfolioMeta,brokerPortfolioSnapshots,equityHistory:[]};
+  return {user:{id:"branden",name:"SnapTrade Sandbox",readOnly:true},setupChecklists:setupTemplates,trades,portfolios,defaultPortfolio:"",portfolioMeta,brokerPortfolioSnapshots,equityHistory:[]};
 }
 export function sandboxExposure(dataset:SandboxDataset,trades:TradeLogEntry[]):BrokerRow[] {
   return dataset.accounts.map(a=>{

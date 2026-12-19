@@ -1,0 +1,91 @@
+[
+  {
+    "id": "analyzer-breakout",
+    "familyId": "analyzer-breakout",
+    "familyName": "Momentum Breakout",
+    "version": 1,
+    "archived": false,
+    "setupName": "Momentum Breakout",
+    "description": "Break above a base on expanding volume. Grade entry quality from 0 (extended) to 4 (at the pivot).",
+    "knowledgeSources": [],
+    "strategyExamples": [],
+    "gradeBands": [
+      {
+        "id": "A",
+        "label": "A",
+        "minScore": 5,
+        "maxScore": null
+      },
+      {
+        "id": "B",
+        "label": "B",
+        "minScore": 3,
+        "maxScore": 4
+      },
+      {
+        "id": "C",
+        "label": "C",
+        "minScore": 0,
+        "maxScore": 2
+      }
+    ],
+    "criteria": [
+      {
+        "id": "volume",
+        "criteria": "Volume confirmed",
+        "points": 1,
+        "inputType": "boolean",
+        "importTagKey": "",
+        "importTagValue": ""
+      },
+      {
+        "id": "trend",
+        "criteria": "Trade with trend",
+        "points": 1,
+        "inputType": "boolean",
+        "importTagKey": "",
+        "importTagValue": ""
+      },
+      {
+        "id": "valuation",
+        "criteria": "Entry quality",
+        "points": 4,
+        "inputType": "points",
+        "importTagKey": "",
+        "importTagValue": ""
+      }
+    ],
+    "groups": [
+      {
+        "id": "entry",
+        "name": "Entry",
+        "criteria": [
+          {
+            "id": "volume",
+            "criteria": "Volume confirmed",
+            "points": 1,
+            "inputType": "boolean",
+            "importTagKey": "",
+            "importTagValue": ""
+          },
+          {
+            "id": "trend",
+            "criteria": "Trade with trend",
+            "points": 1,
+            "inputType": "boolean",
+            "importTagKey": "",
+            "importTagValue": ""
+          },
+          {
+            "id": "valuation",
+            "criteria": "Entry quality",
+            "points": 4,
+            "inputType": "points",
+            "importTagKey": "",
+            "importTagValue": ""
+          }
+        ]
+      }
+    ]
+  }
+]
