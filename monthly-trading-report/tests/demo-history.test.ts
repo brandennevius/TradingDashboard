@@ -51,3 +51,30 @@ test("captured Sandbox snapshot retains actual positions and activities without 
   assert.equal(exposure.cash,37500);
   assert.ok(exposure.invested!==null && exposure.invested>0);
 });
+
+test("demo portfolio names and links preserve Sandbox account identity and holdings", async()=>{
+  const {default: captured}=await import("../app/demo/sandbox-snapshot.json");
+  const {readDemoPortfolios, updateDemoPortfolios, mapSandboxPortfolios}=await import("../lib/demo-portfolios");
+  const {sandboxJournal, sandboxExposure}=await import("../lib/demo-sandbox");
+  const data=captured as SandboxDataset;
+  const initial=readDemoPortfolios(undefined,data);
+  const renamed=updateDemoPortfolios(initial,{action:"rename",portfolio:"Sandbox account 1",name:"Trading"});
+  const loaded=readDemoPortfolios(renamed.value,data);
+  assert.equal(loaded.links[0].key,data.accounts[0].key);
+  const renamedDataset=mapSandboxPortfolios(data,loaded);
+  assert.equal(renamedDataset.accounts[0].name,"Trading");
+  assert.equal(data.accounts[0].name,"Sandbox account 1");
+  const original=sandboxJournal(data);
+  const journal=sandboxJournal(renamedDataset);
+  assert.deepEqual(journal.trades.map(t=>t.id),original.trades.map(t=>t.id));
+  assert.equal(journal.trades.find(t=>t.symbol==="AAPL")?.portfolioTag,"Trading");
+  assert.equal(sandboxExposure(renamedDataset,journal.trades)[0].snapshot?.equity,68851.25);
+  assert.throws(()=>updateDemoPortfolios(loaded,{action:"rename",portfolio:"Trading",name:"Sandbox account 2"}));
+  assert.throws(()=>updateDemoPortfolios(loaded,{action:"link",key:data.accounts[0].key,name:"Sandbox account 2"}));
+  const created=updateDemoPortfolios(loaded,{action:"create",name:"Long term"});
+  const linked=updateDemoPortfolios(created.state,{action:"link",key:data.accounts[0].key,name:"Long term"});
+  const restored=readDemoPortfolios(linked.value,data);
+  assert.equal(restored.links[0].portfolio,"Long term");
+  assert.ok(restored.portfolios.includes("Trading"));
+  assert.equal(sandboxJournal(mapSandboxPortfolios(data,restored)).trades.find(t=>t.symbol==="AAPL")?.portfolioTag,"Long term");
+});

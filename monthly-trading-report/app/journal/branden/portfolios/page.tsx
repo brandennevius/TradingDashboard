@@ -1,5 +1,6 @@
 "use client";
 
+import SandboxPortfolioLinks from "@/app/components/SandboxPortfolioLinks";
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { useEffect, useMemo, useState } from "react";
@@ -92,6 +93,8 @@ export default function BrandenPortfoliosPage() {
     [brandenTrades, savedPortfolios]
   );
   const canEdit = user?.id === "branden" && !user.readOnly;
+  const sandbox = process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1";
+  const canSave = canEdit || sandbox;
 
   async function savePortfolios(nextPortfolios: string[], nextDefaultPortfolio = defaultPortfolio) {
     const normalizedPortfolios = sortedUnique(nextPortfolios);
@@ -113,12 +116,22 @@ export default function BrandenPortfoliosPage() {
     return data.portfolios || [];
   }
 
+  async function saveSandboxPortfolio(action: "create" | "default", name: string) {
+    const response = await fetch("/api/demo/portfolios", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,name})});
+    const result = await response.json();
+    if (!response.ok) {setStatus(result.error || "Could not save portfolio.");return false;}
+    setActivePortfolio(name);
+    window.location.reload();
+    return true;
+  }
+
   async function createPortfolio() {
     const name = newPortfolio.trim();
     if (!name) {
       setStatus("Enter a portfolio name.");
       return;
     }
+    if (sandbox) { await saveSandboxPortfolio("create", name); return; }
     const saved = await savePortfolios([...portfolioOptions, name], defaultPortfolio);
     if (!saved) return;
     setNewPortfolio("");
@@ -127,6 +140,7 @@ export default function BrandenPortfoliosPage() {
   }
 
   async function saveDefault(nextDefaultPortfolio: string) {
+    if (sandbox) { await saveSandboxPortfolio("default", nextDefaultPortfolio); return; }
     const saved = await savePortfolios(portfolioOptions, nextDefaultPortfolio);
     if (!saved) return;
     setDefaultPortfolio(nextDefaultPortfolio);
@@ -183,7 +197,7 @@ export default function BrandenPortfoliosPage() {
 
         {!isLoading && !error ? (
           <section className="column-settings-panel">
-            {!canEdit && user ? <p className="muted">Read-only access. Portfolio settings cannot be changed.</p> : null}
+            {!canSave && user ? <p className="muted">Read-only access. Portfolio settings cannot be changed.</p> : null}
             <div className="branden-settings-grid">
               <article className="branden-settings-card">
                 <span className="eyebrow">Create portfolio</span>
@@ -191,9 +205,9 @@ export default function BrandenPortfoliosPage() {
                 <div className="trade-portfolio-builder">
                   <label>
                     Portfolio name
-                    <input value={newPortfolio} onChange={(event) => setNewPortfolio(event.target.value)} placeholder="Long Term, IRA, Cash" disabled={!canEdit || Boolean(deletingPortfolio)} />
+                    <input value={newPortfolio} onChange={(event) => setNewPortfolio(event.target.value)} placeholder="Long Term, IRA, Cash" disabled={!canSave || Boolean(deletingPortfolio)} />
                   </label>
-                  <button className="trade-muted-button" type="button" onClick={createPortfolio} disabled={!canEdit || Boolean(deletingPortfolio)}>
+                  <button className="trade-muted-button" type="button" onClick={createPortfolio} disabled={!canSave || Boolean(deletingPortfolio)}>
                     Save Portfolio
                   </button>
                 </div>
@@ -216,7 +230,7 @@ export default function BrandenPortfoliosPage() {
                 <h4>Default portfolio</h4>
                 <label>
                   Default portfolio
-                  <select value={defaultPortfolio} onChange={(event) => saveDefault(event.target.value)} disabled={!canEdit || Boolean(deletingPortfolio)}>
+                  <select value={defaultPortfolio} onChange={(event) => saveDefault(event.target.value)} disabled={!canSave || Boolean(deletingPortfolio)}>
                     <option value="">All live portfolios</option>
                     {portfolioOptions.map((portfolio) => (
                       <option key={portfolio} value={portfolio}>{portfolio}</option>
@@ -225,6 +239,7 @@ export default function BrandenPortfoliosPage() {
                 </label>
               </article>
             </div>
+            {sandbox && <SandboxPortfolioLinks/>}
             <div className="portfolio-card-grid">
               {portfolioOptions.length ? (
                 portfolioOptions.map((portfolio) => {
@@ -243,7 +258,7 @@ export default function BrandenPortfoliosPage() {
                         <div><dt>Net P&amp;L</dt><dd className={portfolioPnl >= 0 ? "trade-positive" : "trade-negative"}>{money(portfolioPnl)}</dd></div>
                       </dl>
                       <button className="trade-muted-button" type="button" onClick={() => setActivePortfolio(portfolio)}>View Portfolio</button>
-                      <button className="trade-muted-button" type="button" onClick={() => saveDefault(portfolio)} disabled={!canEdit || Boolean(deletingPortfolio)}>Set Default</button>
+                      <button className="trade-muted-button" type="button" onClick={() => saveDefault(portfolio)} disabled={!canSave || Boolean(deletingPortfolio)}>Set Default</button>
                       {canEdit ? <button className="trade-muted-button trade-negative" type="button" onClick={() => deletePortfolio(portfolio)} disabled={Boolean(deletingPortfolio)} aria-label={`Delete portfolio ${portfolio}`}>
                         {deletingPortfolio === portfolio ? "Deleting..." : "Delete Portfolio"}
                       </button> : null}

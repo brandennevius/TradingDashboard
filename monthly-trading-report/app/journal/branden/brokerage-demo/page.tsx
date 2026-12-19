@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SandboxAccount } from "@/lib/demo-sandbox";
 
-type Account = Pick<SandboxAccount,"key"|"name"|"coverage"|"orders"|"balances"> & {transactions:number;activity:SandboxAccount["transactions"];positions:SandboxAccount["positions"]["results"]};
+type Account = Pick<SandboxAccount,"key"|"name"|"coverage"|"orders"|"balances"> & {portfolio:string;transactions:number;activity:SandboxAccount["transactions"];positions:SandboxAccount["positions"]["results"]};
 type Status = {available:boolean;publicUrl:string;capturedAt:string;accounts:Account[]};
 const money = (value: string | null | undefined, currency="USD") => value==null?"—":Number(value).toLocaleString("en-US",{style:"currency",currency:currency || "USD"});
 const results:Record<string,string>={
@@ -42,7 +42,7 @@ export default function BrokerageDemo(){
         {!status&&!error&&<p>Loading accounts…</p>}
         {status&&!accounts.length&&<p>Connect a Sandbox account to populate the journal.</p>}
         {accounts.map(account=><div className="reviewer-executions" key={account.key}>
-          <h3>{account.name}</h3><p>Equity {money(account.balances.net_value?.amount,account.balances.net_value?.currency)} · {account.transactions} transactions · {account.orders.length} orders</p>
+          <h3>{account.portfolio}</h3><p>{account.name} · <Link href="/journal/branden/settings#sandbox-portfolio-links">Manage portfolio link</Link></p><p>Equity {money(account.balances.net_value?.amount,account.balances.net_value?.currency)} · {account.transactions} transactions · {account.orders.length} orders</p>
           {account.positions.length>0&&<table><thead><tr><th>Symbol</th><th>Units</th><th>Price</th></tr></thead><tbody>{account.positions.map((p,i)=><tr key={i}><td>{p.instrument.symbol}</td><td>{p.units??"—"}</td><td>{money(p.price,p.currency)}</td></tr>)}</tbody></table>}
           <details className="reviewer-executions"><summary><strong>Activity history ({account.transactions})</strong></summary>
             <p>{account.coverage.first || "Earliest available"} to {account.coverage.last || "Latest available"} UTC</p>

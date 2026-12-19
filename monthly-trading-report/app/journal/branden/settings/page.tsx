@@ -3,6 +3,7 @@ import BrokerExposure, { useExposure } from "@/app/components/BrokerExposure";
 
 import "./settings.css";
 
+import SandboxPortfolioLinks from "@/app/components/SandboxPortfolioLinks";
 import { usePortfolioSelection } from "@/lib/portfolio-selection";
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -193,7 +194,7 @@ function SandboxHistoryImport(){
   const [rows,setRows]=useState<AccountLink[]>([]);
   useEffect(()=>{
     fetch("/api/demo/snaptrade/status",{cache:"no-store"}).then(r=>r.json()).then(data=>{
-      if(Array.isArray(data.accounts))setRows(data.accounts.map((a:{key:string;name:string;coverage:{first:string;last:string}})=>({key:a.key,label:"SnapTrade Sandbox",portfolio:a.name,enabled:true,checked:"",history_first:a.coverage.first,history_last:a.coverage.last})));
+      if(Array.isArray(data.accounts))setRows(data.accounts.map((a:{key:string;name:string;portfolio:string;coverage:{first:string;last:string}})=>({key:a.key,label:a.name,portfolio:a.portfolio,enabled:true,checked:"",history_first:a.coverage.first,history_last:a.coverage.last})));
     }).catch(()=>undefined);
   },[]);
   return rows.length?<HistoricalImport rows={rows}/>:<article id="historical-import" className="branden-settings-card"><h2>Import historical trades</h2><p>Connect a Sandbox account to access its transaction history.</p><a href="/journal/branden/brokerage-demo">Connect Sandbox</a></article>;
@@ -604,6 +605,7 @@ export default function BrandenSettingsPage() {
             {(canEdit || process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1") && <BrokerExposure data={brokerData} health />}
             <div className="branden-settings-grid settings-overview">
               {canEdit && <SnapTradeCheck portfolios={portfolios} />}
+              {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <SandboxPortfolioLinks/>}
               {process.env.NEXT_PUBLIC_JOURNAL_DEMO === "1" && <SandboxHistoryImport/>}
               <div className="settings-utilities">
               <article className="branden-settings-card">

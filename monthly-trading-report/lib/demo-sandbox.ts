@@ -92,8 +92,8 @@ export function saveSandbox(response:NextResponse,dataset:SandboxDataset,secret:
   for(let i=0;i<cookieCount;i++)response.cookies.set(demoDatasetCookie+"-"+i,parts[i]||"",{path:"/",httpOnly:true,secure:true,sameSite:"lax",...(parts[i]?{}:{maxAge:0})});
 }
 
-export function sandboxTrade(portfolioTag:string,t:ReturnType<typeof reconstructHistory>["trades"][number],capturedAt:string):TradeLogEntry {
-  return {id:"sb-"+digest(portfolioTag+":"+t.executions[0].id),userId:"branden",importSource:"snaptrade",importRowKey:t.executions[0].sourceKey,
+export function sandboxTrade(portfolioTag:string,t:ReturnType<typeof reconstructHistory>["trades"][number],capturedAt:string,identity=portfolioTag):TradeLogEntry {
+  return {id:"sb-"+digest(identity+":"+t.executions[0].id),userId:"branden",importSource:"snaptrade",importRowKey:t.executions[0].sourceKey,
     symbol:t.symbol,side:"LONG",status:t.status as TradeLogEntry["status"],entryDate:t.start,exitDate:t.end,openTime:"",closeTime:"",
     avgEntry:t.entry,exitPrice:t.exit,stopPrice:0,takeProfitPrice:0,shares:t.shares,commission:t.fees,usedMargin:0,risk:0,pnl:t.pnl,rMultiple:0,
     returnPercent:t.percent,daysInTrade:Math.max(0,Math.floor((Date.parse(t.end)-Date.parse(t.start))/86400000)),setupTags:[],mistakeTags:[],customTags:["Sandbox"],manualGrade:"",portfolioTag,emotion:"",tradeQuality:"",checklistItems:[],notes:"Imported from SnapTrade Sandbox transaction history.",screenshots:[],chartLinks:[],executions:t.executions,hidden:false,groupId:"",groupRole:"none",createdAt:capturedAt,updatedAt:capturedAt};
@@ -116,7 +116,7 @@ function holdingTrade(account:SandboxAccount,position:SandboxAccount["positions"
 
 export function sandboxJournal(dataset:SandboxDataset) {
   const trades=dataset.accounts.flatMap(account=>{
-    const closed=reconstructHistory(account.transactions,account.key,{start:"",end:completedDay()}).trades.map(t=>sandboxTrade(account.name,t,dataset.capturedAt));
+    const closed=reconstructHistory(account.transactions,account.key,{start:"",end:completedDay()}).trades.map(t=>sandboxTrade(account.name,t,dataset.capturedAt,account.key));
     const holdings=account.positions.results.map(p=>holdingTrade(account,p,dataset.capturedAt)).filter((t):t is TradeLogEntry=>t!==null);
     return [...closed,...holdings];
   });

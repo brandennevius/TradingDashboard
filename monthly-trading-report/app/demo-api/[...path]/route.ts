@@ -7,6 +7,8 @@ import { getMarketCandlesWithProvider, marketTimeframe } from "@/lib/market-data
 import { calculateGauge, loadGaugeCandles } from "@/lib/market-gauge";
 import { loadSandbox, saveSandbox, sandboxExposure, sandboxJournal } from "@/lib/demo-sandbox";
 
+import { demoPortfoliosCookie, mapSandboxPortfolios, readDemoPortfolios, updateDemoPortfolios } from "@/lib/demo-portfolios";
+
 export const maxDuration = 90;
 
 type Context = { params: Promise<{ path: string[] }> };
@@ -45,21 +47,24 @@ async function oauthCallback(request: NextRequest) {
 export async function GET(request: NextRequest, context: Context) {
   if (process.env.JOURNAL_PUBLIC_DEMO !== "1") return respond({ error: "Not found." }, 404);
   const path = (await context.params).path.join("/");
-  const dataset = loadSandbox(request);
+  const rawDataset = loadSandbox(request);
+  const portfolioState = readDemoPortfolios(request.cookies.get(demoPortfoliosCookie)?.value,rawDataset);
+  const dataset = mapSandboxPortfolios(rawDataset,portfolioState);
   const edits = readDemoTradeEdits(request.cookies.get(demoTradeEditsCookie)?.value);
   const journal = () => {
     const data = demoHistoryData(dataset,readDemoHistory(request.cookies.get(demoHistoryCookie)?.value,dataset));
-    return { ...data, trades: data.trades.map(trade => applyDemoTradeEdits(trade, edits)) };
+    return { ...data, portfolios: [...new Set([...portfolioState.portfolios,...data.portfolios])], defaultPortfolio:portfolioState.defaultPortfolio, trades: data.trades.map(trade => applyDemoTradeEdits(trade, edits)) };
   };
   switch (path) {
     case "demo/snaptrade/status": return respond({
       available: Boolean(demoOAuthConfig(request.nextUrl.origin)),
       publicUrl: demoOAuthOrigin + demoOAuthPage,
       capturedAt:dataset.capturedAt,
-      accounts:dataset.accounts.map(a=>({key:a.key,name:a.name,coverage:a.coverage,transactions:a.transactions.length,activity:a.transactions,positions:a.positions.results,orders:a.orders,balances:a.balances}))
+      portfolios:portfolioState.portfolios, defaultPortfolio:portfolioState.defaultPortfolio,
+      accounts:rawDataset.accounts.map(a=>({key:a.key,name:a.name,portfolio:portfolioState.links.find(link=>link.key===a.key)?.portfolio,coverage:a.coverage,transactions:a.transactions.length,activity:a.transactions,positions:a.positions.results,orders:a.orders,balances:a.balances}))
     });
     case "demo/snaptrade/callback": return oauthCallback(request);
-    case "demo/sandbox/export": return respond(dataset);
+    case "demo/sandbox/export": return respond(rawDataset);
     case "snaptrade/exposure": return respond(sandboxExposure(dataset,journal().trades));
     case "session": return respond({ user: sandboxJournal(dataset).user });
     case "reports": return respond({ reports: [] });
@@ -114,6 +119,16 @@ export async function POST(request: NextRequest, context: Context) {
     response.cookies.set(demoOAuthCookie, cookie, { ...oauthCookieOptions, maxAge: demoOAuthLifetime });
     return response;
   }
+  if (path === "demo/portfolios") {
+    const dataset=loadSandbox(request);
+    const state=readDemoPortfolios(request.cookies.get(demoPortfoliosCookie)?.value,dataset);
+    try {
+      const result=updateDemoPortfolios(state,await request.json());
+      const response=respond(result.state);
+      response.cookies.set(demoPortfoliosCookie,result.value,{...oauthCookieOptions,secure:request.nextUrl.protocol==="https:",maxAge:60*60*24*30});
+      return response;
+    } catch(error) {return respond({error:error instanceof Error?error.message:"Could not save portfolio."},400);}
+  }
   if (path === "snaptrade/history") {
     const form=await request.formData().catch(()=>null);
     if(!form)return respond({error:"Invalid request."},400);
@@ -142,6 +157,7 @@ export async function POST(request: NextRequest, context: Context) {
   const response=respond({ok:true});
   response.cookies.set(demoHistoryCookie,"",{...oauthCookieOptions,maxAge:0});
   response.cookies.set(demoTradeEditsCookie,"",{...oauthCookieOptions,maxAge:0});
+  response.cookies.set(demoPortfoliosCookie,"",{...oauthCookieOptions,maxAge:0});
   return response;
 }
 
@@ -150,7 +166,8 @@ export async function PUT(request: NextRequest, context: Context) {
   if (request.headers.get("origin") !== request.nextUrl.origin) return respond({ error: "Invalid origin." }, 403);
   const path = (await context.params).path;
   if (path.length !== 2 || path[0] !== "trades") return respond({ error: "Not found." }, 404);
-  const dataset = loadSandbox(request);
+  const rawDataset = loadSandbox(request);
+  const dataset=mapSandboxPortfolios(rawDataset,readDemoPortfolios(request.cookies.get(demoPortfoliosCookie)?.value,rawDataset));
   const trade = demoHistoryData(dataset,readDemoHistory(request.cookies.get(demoHistoryCookie)?.value,dataset)).trades.find(candidate => candidate.id === path[1]);
   if (!trade) return respond({ error: "Sample trade not found." }, 404);
   const body = await request.json().catch(() => null);
