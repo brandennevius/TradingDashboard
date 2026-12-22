@@ -1249,3 +1249,29 @@ body.readonly-journal .feedback-launcher { opacity: 1; pointer-events: auto; }
 .image-nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}.image-nav[hidden]{display:none}.image-nav button{min-width:110px}
 .analytics-r-preview{margin-top:6px;min-height:34px;padding:7px 10px;font-size:13px}
 .analyticsFieldActions{display:flex;gap:6px;align-items:center}
+
+/* Version 83: analytics management and cross-comparison */
+#setupForm{max-width:1280px}
+.analytics-field-row{grid-template-columns:42px minmax(180px,1.4fr) 150px minmax(180px,1fr) minmax(260px,auto);gap:12px;align-items:center}
+.analyticsFieldActions{grid-column:5;display:flex;flex-wrap:nowrap;align-items:center;gap:6px}
+.analyticsFieldActions button{white-space:nowrap;min-height:38px;padding:8px 10px}
+.analyticsDragHandle{align-self:center;height:38px;min-height:38px}
+.analytics-manage-dialog{max-width:540px;width:min(90vw,540px);padding:24px;color:var(--text);background:var(--panel,#111827);border:1px solid var(--line)}
+.analytics-manage-dialog h2{color:var(--text);margin:0 0 12px}
+.analytics-manage-dialog label{display:block;margin:12px 0}
+.analytics-manage-dialog [hidden]{display:none!important}
+.analytics-manage-dialog::backdrop{background:rgba(0,0,0,.62)}
+.dialog-actions{display:flex;gap:8px;margin-top:16px}
+.cross-scroll{overflow:auto;max-height:570px;margin-top:14px;position:relative}
+.cross-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.cross-table th,.cross-table td{white-space:nowrap;padding:10px 14px}
+.cross-table thead th{position:sticky;top:0;z-index:3;background:#263449;color:#fff}
+.cross-table thead tr:nth-child(2) th{top:42px}
+.cross-table tbody th{position:sticky;left:0;z-index:2;background:#263449;color:#fff;text-align:left}
+.cross-table thead tr:first-child th:first-child{left:0;z-index:5}
+.cross-table thead tr:first-child th{height:42px;box-sizing:border-box}
+.cross-table button{font:inherit;color:inherit;background:transparent;border:0;padding:4px;cursor:pointer}
+.cross-positive{color:#4ade80}
+.cross-negative{color:#f87171}
+@media(max-width:1100px){.analytics-field-row{grid-template-columns:42px minmax(120px,1fr) 130px minmax(120px,1fr)}.analyticsFieldActions{grid-column:2/-1;justify-content:flex-end}}
+@media(max-width:650px){.analytics-field-row{grid-template-columns:42px minmax(0,1fr)}.analytics-field-row input,.analytics-field-row select,.analyticsFieldActions{grid-column:2}.analyticsFieldActions{flex-wrap:wrap}}

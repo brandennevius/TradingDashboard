@@ -28,7 +28,8 @@ function harness() {
   ['average', 'hasDefinedR', 'getRMultiple', 'validRValue', 'getWinLoss', 'deepClone', 'getSetupByName',
     'analyticsNumber', 'analyticsSummary', 'analyticsFieldsForTrade', 'readTradeAnalytics', 'analyticsTradeVersion',
     'analyticsFilteredTrades', 'getReportFilteredTrades', 'getSelectValues', 'valueMatchesAny',
-    'reportSetupName', 'portfolioFilterKey', 'tradeDateValue', 'setupSnapshot'].forEach(name => vm.runInContext(functionSource(name), context));
+    'reportSetupName', 'portfolioFilterKey', 'tradeDateValue', 'setupSnapshot',
+    'applyAnalyticsFieldManagement', 'crossMetric'].forEach(name => vm.runInContext(functionSource(name), context));
   return context;
 }
 const closed = (pl, risk, analytics) => ({pl, risk, analytics, status: 'Closed'});
@@ -136,6 +137,56 @@ test('setup snapshots deep-copy analytics without altering grading criteria', ()
   assert.equal(snapshot.criteria.stf[0].text, 'Original');
 });
 
+test('answer replacement updates current setup, versions, snapshots, and historical trade answers', () => {
+  const c = harness();
+  const field = {id: 'channel', label: 'Channel', type: 'dropdown', options: ['Wide', 'Tight']};
+  const setup = {id: 's', name: 'BBC', currentVersion: 2, analyticsFields: [structuredClone(field)], versions: [
+    {version: 1, analyticsFields: [structuredClone(field)]},
+    {version: 2, analyticsFields: [structuredClone(field)]}
+  ]};
+  const linked = [{setupId: 's', analytics: {custom: {channel: 'Wide'}, fieldsSnapshot: [structuredClone(field)]}}];
+  c.setups = [setup];
+  c.applyAnalyticsFieldManagement(setup, linked, 'channel', 'merge', 'Wide', 'Tight', 'all');
+  assert.deepEqual(Array.from(setup.analyticsFields[0].options), ['Tight']);
+  assert.deepEqual(Array.from(setup.versions[0].analyticsFields[0].options), ['Tight']);
+  assert.deepEqual(Array.from(linked[0].analytics.fieldsSnapshot[0].options), ['Tight']);
+  assert.equal(linked[0].analytics.custom.channel, 'Tight');
+});
+
+test('going-forward field rename freezes historical questions before editing current setup', () => {
+  const c = harness();
+  const oldField = {id: 'channel', label: 'Channel Type', type: 'text', options: []};
+  const setup = {id: 's', name: 'BBC', currentVersion: 2, analyticsFields: [structuredClone(oldField)], versions: [{version: 2, analyticsFields: [structuredClone(oldField)]}]};
+  const linked = [{setupId: 's', setup: 'BBC', analytics: {custom: {channel: 'Rising'}, setupVersion: 2}}];
+  c.setups = [setup];
+  c.applyAnalyticsFieldManagement(setup, linked, 'channel', 'field', '', 'Channel Quality', 'future');
+  assert.equal(setup.analyticsFields[0].label, 'Channel Quality');
+  assert.equal(setup.versions[0].analyticsFields[0].label, 'Channel Quality');
+  assert.equal(linked[0].analytics.fieldsSnapshot[0].label, 'Channel Type');
+});
+
+test('tag normalization accepts object labels and recovers names when corrupt values exist', () => {
+  const context = vm.createContext({
+    trades: [{secondaryTag: {label: 'Gap Fill'}, mistakeTag: 'Chased'}],
+    tags: {secondary: [{id: 'news', label: 'News'}, '[object Object]'], mistakes: [{id: 'm1', name: 'Late'}]},
+    stableId: type => `${type}-id`
+  });
+  ['tagRecord', 'normalizeTagList', 'normalizeTags'].forEach(name => vm.runInContext(functionSource(name), context));
+  context.normalizeTags();
+  assert.deepEqual(Array.from(context.tags.secondary, item => item.name), ['Gap Fill', 'News']);
+  assert.equal(context.trades[0].secondaryTag, 'Gap Fill');
+  assert.deepEqual(Array.from(context.tags.mistakes, item => item.name), ['Late']);
+});
+
+test('cross-comparison metrics exclude open trades from performance values', () => {
+  const c = harness();
+  const list = [closed(200, 100, {mfe: 3, mae: -1}), closed(-100, 100, {mfe: 1, mae: -1}), {status: 'Open', pl: 5000, risk: 1, analytics: {mfe: 50}}];
+  assert.equal(c.crossMetric(list, 0), 100);
+  assert.equal(c.crossMetric(list, 1), 1);
+  assert.equal(c.crossMetric(list, 2), 50);
+  assert.equal(c.crossMetric(list, 3), 0.5);
+});
+
 test('analytics filters distinguish frozen review versions and direction', () => {
   const c = harness();
   c.trades = [{setup: 'BBC', direction: 'Long', grade: 'A', analytics: {setupVersion: 1}}, {setup: 'BBC', direction: 'Short', grade: 'A', analytics: {setupVersion: 2}}];
@@ -150,6 +201,14 @@ test('Version 79 UI uses custom analytics questions and shared Data Health filte
   assert.match(html, /id="editRiskDistance"/);
   assert.match(source, /class="analyticsDragHandle"/);
   assert.match(functionSource('renderDataHealth'), /getReportFilteredTrades\(\)/);
+});
+
+test('Version 83 UI exposes setup answer management, cross-comparison, and Playbook result sorting', () => {
+  assert.match(source, /class="manageAnalyticsField"/);
+  assert.match(html, /id="crossTable"/);
+  assert.match(html, /id="playbookResult"/);
+  assert.match(html, /id="playbookSort"/);
+  assert.match(functionSource('renderPlaybook'), /crossPlaybookIds/);
 });
 
 function tradeDialogHarness(trade) {

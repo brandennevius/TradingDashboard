@@ -75,7 +75,7 @@
             <select id="reportDirection"><option value="">All</option><option>Long</option><option>Short</option></select>
           </label>
           <label>Win or Loss
-            <select id="reportResult" multiple size="4"><option value="">All results</option><option>Win</option><option>Loss</option><option value="BE">BE</option><option>Open</option></select>
+            <select id="reportResult" multiple size="4"><option value="">All results</option><option>Win</option><option>Loss</option><option value="BE">Breakeven</option><option>Open</option></select>
           </label>
           <label>Trade Grade
             <select id="reportGrade" multiple size="4"><option value="">All grades</option><option>A+</option><option>A</option><option>A-</option><option>B+</option><option>B</option><option>B-</option><option>C+</option><option>C</option><option value="Ungraded">Ungraded</option></select>
@@ -150,7 +150,7 @@
           <label>Setup Tag<select id="logReportSetup" multiple size="4"><option value="">All setups</option></select></label>
           <label>Portfolio<select id="logReportPortfolio" multiple size="4"><option value="">All portfolios</option></select></label>
           <label>Long or Short<select id="logReportDirection"><option value="">All</option><option>Long</option><option>Short</option></select></label>
-          <label>Win or Loss<select id="logReportResult" multiple size="4"><option value="">All results</option><option>Win</option><option>Loss</option><option value="BE">BE</option><option>Open</option></select></label>
+          <label>Win or Loss<select id="logReportResult" multiple size="4"><option value="">All results</option><option>Win</option><option>Loss</option><option value="BE">Breakeven</option><option>Open</option></select></label>
           <label>Trade Grade<select id="logReportGrade" multiple size="4"><option value="">All grades</option></select></label>
           <label>Secondary Tag<select id="logReportSecondaryTag" multiple size="4"><option value="">All secondary tags</option></select></label>
           <label>Mistake Tag<select id="logReportMistakeTag" multiple size="4"><option value="">All mistake tags</option></select></label>
@@ -392,6 +392,19 @@
       </section>
       <section class="card"><div class="section-head"><div><h2>Strategy Health</h2><p class="tight">Win/Loss Ratio divides average winning R by the magnitude of average losing R.</p></div></div><div id="analyticsHealth" class="comparison-stats analytics-health"></div></section>
       <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Analytics Breakdown</h2><p class="tight">Every custom analytics field is automatically compared against performance.</p></div></div><div id="analyticsBreakdowns"></div></section>
+      <section class="card analytics-cross-card" style="margin-top:18px">
+        <div class="section-head"><div><h2>Custom Analytics Cross-Comparison</h2><p class="tight">Compare answers from two setup analytics fields and open matching trades in Playbook.</p></div></div>
+        <div class="grid filters-grid">
+          <label>Group By<select id="crossGroup"></select></label>
+          <label>Compare By<select id="crossCompare"></select></label>
+          <label>Metrics<select id="crossMetrics" multiple></select></label>
+          <label>Additional Condition<select id="crossCondition"></select></label>
+          <label>Condition Answer<select id="crossAnswer"></select></label>
+          <label>Minimum Sample Size<input id="crossMin" type="number" min="1" step="1" value="1" /></label>
+        </div>
+        <p class="tight">Click a comparison cell to review its matching trades. Counts include open trades; performance metrics use closed trades only.</p>
+        <div id="crossTable" class="cross-scroll"></div>
+      </section>
       <section class="card" style="margin-top:18px"><div class="section-head"><div><h2>Mistake Impact</h2><p class="tight">See which mistake tags are associated with weaker or stronger R results.</p></div></div><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Mistake</th><th>Trades</th><th>Avg Winning R</th><th>Avg Losing R</th><th>Win/Loss Ratio</th><th>Total R</th></tr></thead><tbody id="analyticsMistakeBody"></tbody></table></div></section>
     </section>
 
@@ -486,6 +499,10 @@
           <label>Portfolio<select id="playbookPortfolio" multiple><option value="">All portfolios</option></select></label>
           <label>Grade<select id="playbookGrade" multiple><option value="">All grades</option></select></label>
           <label>Only Trades With Screenshots<select id="playbookScreenshots"><option value="">All trades</option><option value="yes">With screenshots only</option></select></label>
+          <label>Direction<select id="playbookDirection"><option value="">All directions</option><option>Long</option><option>Short</option></select></label>
+          <label>Result<select id="playbookResult" multiple><option value="">All results</option><option>Win</option><option>Loss</option><option value="BE">Breakeven</option><option>Open</option></select></label>
+          <label>Sort By<select id="playbookSort"><option value="new">Newest First</option><option value="old">Oldest First</option><option value="rhigh">Highest R</option><option value="rlow">Lowest R</option><option value="phigh">Highest P&amp;L</option><option value="plow">Lowest P&amp;L</option></select></label>
+          <label>Cross-Comparison Selection<button type="button" id="clearCrossPlaybook">Clear Comparison Selection</button></label>
         </div>
       </section>
       <section class="card"><div class="section-head"><div><h2>Setup Examples</h2><p class="tight">Cards Are Sorted Newest To Oldest. Use The Page Buttons To Review Older Trades.</p></div></div><div class="playbook-pager-row playbook-pager-row-top"><span id="playbookPageSummaryTop" class="pager-summary"></span><div id="playbookPaginationTop" class="pagination"></div></div><div id="playbookCards" class="playbook-grid"></div><div class="playbook-pager-row"><span id="playbookPageSummary" class="pager-summary"></span><div id="playbookPagination" class="pagination"></div></div></section>

@@ -64,6 +64,8 @@ let breakdownSort = { key: 'setup', dir: 'asc' };
 let gradeReportSort = { key: 'grade', dir: 'asc' };
 let monthlyExpectancySort = { key: 'avgR', dir: 'desc' };
 let playbookPage = 1;
+let crossPlaybookIds = null;
+let crossSort = null;
 const PLAYBOOK_PAGE_SIZE = 24;
 const GRADE_ORDER = ['A+','A','A-','B+','B','B-','C+','C','Ungraded'];
 function gradeRank(value) { const g = String(value || 'Ungraded').trim() || 'Ungraded'; const i = GRADE_ORDER.indexOf(g); return i === -1 ? 999 + g.charCodeAt(0) : i; }
@@ -201,12 +203,12 @@ function stableId(prefix = 'id') {
 function tagRecord(input, type = 'tag') {
   if (input && typeof input === 'object') {
     const id = String(input.id || '').trim() || stableId(type);
-    const name = String(input.name || '').trim();
-    return name ? { id, name } : null;
+    const name = String(input.name || input.label || input.value || '').trim();
+    return name && name !== '[object Object]' ? { id, name } : null;
   }
 
   const name = String(input || '').trim();
-  return name ? { id: stableId(type), name } : null;
+  return name && name !== '[object Object]' ? { id: stableId(type), name } : null;
 }
 
 function normalizeTagList(list, type) {
@@ -1197,9 +1199,9 @@ const sharedReportFilters = [
   ['reportPortfolio', 'logReportPortfolio', 'playbookPortfolio'],
   ['reportMistakeTag', 'logReportMistakeTag', 'playbookMistake'],
   ['reportSecondaryTag', 'logReportSecondaryTag', 'playbookSecondary'],
-  ['reportDirection', 'logReportDirection', 'analyticsDirection'],
+  ['reportDirection', 'logReportDirection', 'analyticsDirection', 'playbookDirection'],
   ['reportTicker', 'logReportTicker'],
-  ['reportResult', 'logReportResult']
+  ['reportResult', 'logReportResult', 'playbookResult']
 ];
 function setReportDateRange(start, end) {
   $('reportStartDate').value = start || '';
@@ -1699,8 +1701,20 @@ function renderSetupComparison() {
 
 function normalizeTags() {
   if (!tags || Array.isArray(tags)) tags = { secondary: [], mistakes: [] };
-  tags.secondary = normalizeTagList(tags.secondary || [], 'secondary-tag');
-  tags.mistakes = normalizeTagList(tags.mistakes || [], 'mistake-tag');
+  for (const [key, tradeProperty, type] of [
+    ['secondary', 'secondaryTag', 'secondary-tag'],
+    ['mistakes', 'mistakeTag', 'mistake-tag']
+  ]) {
+    const original = Array.isArray(tags[key]) ? tags[key] : [];
+    const corrupted = original.some(item => !tagRecord(item, type)) || trades.some(trade => trade[tradeProperty] && typeof trade[tradeProperty] === 'object');
+    trades.forEach(trade => {
+      if (trade[tradeProperty] && typeof trade[tradeProperty] === 'object') {
+        trade[tradeProperty] = tagRecord(trade[tradeProperty], type)?.name || '';
+      }
+    });
+    const recovered = corrupted ? trades.map(trade => trade[tradeProperty]) : [];
+    tags[key] = normalizeTagList([...original, ...recovered], type);
+  }
 }
 function refreshTagOptions() {
   normalizeTags();
@@ -1859,6 +1873,20 @@ function playbookTradeTimestamp(t) {
   const fallback = new Date(t.exitDate || t.date || 0);
   return Number.isNaN(fallback.getTime()) ? 0 : fallback.getTime();
 }
+function comparePlaybookTrades(a, b) {
+  const mode = $('playbookSort')?.value || 'new';
+  if (mode === 'old') return playbookTradeTimestamp(a) - playbookTradeTimestamp(b);
+  if (mode === 'new') return playbookTradeTimestamp(b) - playbookTradeTimestamp(a);
+  const value = trade => {
+    if (getWinLoss(trade) === 'Open') return null;
+    return mode.startsWith('r') ? validRValue(trade) : analyticsNumber(trade.pl);
+  };
+  const left = value(a);
+  const right = value(b);
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
+  return (left - right) * (mode.endsWith('high') ? -1 : 1);
+}
 function renderPlaybookPagination(total) {
   const pagerTargets = [
     { pager: $('playbookPaginationTop'), summary: $('playbookPageSummaryTop') },
@@ -1917,8 +1945,9 @@ function renderPlaybook() {
       if (recorded === null || (answer && recorded !== answer)) return false;
     }
     if (onlyShots && !(Array.isArray(t.screenshots) && t.screenshots.length)) return false;
+    if (crossPlaybookIds && !crossPlaybookIds.has(t.id)) return false;
     return true;
-  }).sort((a,b)=>playbookTradeTimestamp(b)-playbookTradeTimestamp(a) || String(b.id||'').localeCompare(String(a.id||'')));
+  }).sort(comparePlaybookTrades);
   renderPlaybookPagination(list.length);
   const paged = list.slice((playbookPage - 1) * PLAYBOOK_PAGE_SIZE, playbookPage * PLAYBOOK_PAGE_SIZE);
   wrap.innerHTML = '';
@@ -2439,6 +2468,8 @@ function resetSharedReportFilters() {
 });
 $('resetPlaybookFilters').addEventListener('click', () => {
   ['playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'].forEach(id => { $(id).value = ''; });
+  $('playbookSort').value = 'new';
+  crossPlaybookIds = null;
   resetSharedReportFilters();
 });
 
@@ -3520,7 +3551,7 @@ async function bootJournal() {
 
 ['monthlyReviewMonth'].forEach(id => { if ($(id)) $(id).addEventListener('change', renderMonthlyReview); });
 if ($('saveMonthlyReviewNotes')) $('saveMonthlyReviewNotes').addEventListener('click', () => { const m = $('monthlyReviewMonth')?.value || currentMonthKey(); monthlyReviews[m] = $('monthlyReviewNotes')?.value || ''; saveMonthlyReviews(); alert('Monthly notes saved.'); });
-['playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots'].forEach(id => $(id)?.addEventListener('change', () => {
+['playbookAnalyticsField', 'playbookAnalyticsAnswer', 'playbookScreenshots', 'playbookSort'].forEach(id => $(id)?.addEventListener('change', () => {
   if (id === 'playbookAnalyticsField') $('playbookAnalyticsAnswer').value = '';
   playbookPage = 1;
   renderPlaybook();
@@ -3563,7 +3594,7 @@ function renderAnalyticsFieldRows(rows) {
       <input class="analyticsFieldLabel" value="${escapeHtml(field.label || '')}" placeholder="Field name (example: 15M First Candle Range)" />
       <select class="analyticsFieldType"><option value="yesno">Yes / No</option><option value="dropdown">Dropdown</option><option value="number">Number</option><option value="text">Short Text</option></select>
       <input class="analyticsFieldOptions" value="${escapeHtml((field.options || []).join(', '))}" placeholder="Dropdown options, comma separated" />
-      <div class="analyticsFieldActions"><button type="button" class="danger removeAnalyticsField">Remove</button></div>`;
+      <div class="analyticsFieldActions"><button type="button" class="manageAnalyticsField">Manage Names / Answers</button><button type="button" class="danger removeAnalyticsField">Remove</button></div>`;
     div.querySelector('.analyticsFieldType').value = field.type || 'yesno';
     const toggle = () => { div.querySelector('.analyticsFieldOptions').style.display = div.querySelector('.analyticsFieldType').value === 'dropdown' ? '' : 'none'; };
     div.querySelector('.analyticsFieldType').addEventListener('change', toggle); toggle();
@@ -3595,6 +3626,7 @@ function renderAnalyticsFieldRows(rows) {
       const bounds = div.getBoundingClientRect();
       box.insertBefore(dragged, event.clientY < bounds.top + bounds.height / 2 ? div : div.nextSibling);
     });
+    div.querySelector('.manageAnalyticsField').addEventListener('click', () => manageAnalyticsField(div));
     div.querySelector('.removeAnalyticsField').addEventListener('click', () => div.remove());
     if (journalReadOnly) div.querySelectorAll('input,select,button').forEach(control => control.disabled = true);
     box.appendChild(div);
@@ -3606,6 +3638,109 @@ function readAnalyticsFieldRows(includeBlank = false) {
     options: row.querySelector('.analyticsFieldType').value === 'dropdown' ? row.querySelector('.analyticsFieldOptions').value.split(',').map(x=>x.trim()).filter(Boolean) : []
   }));
   return includeBlank ? rows : rows.filter(row => row.label);
+}
+function applyAnalyticsFieldManagement(setup, linkedTrades, fieldId, action, oldValue, newValue, scope) {
+  const appliesToHistory = scope === 'all';
+  const editField = field => {
+    if (field.id !== fieldId) return;
+    if (action === 'field') {
+      field.label = newValue;
+      return;
+    }
+    field.options = Array.from(new Set((field.options || []).flatMap(value => {
+      if (value !== oldValue) return [value];
+      return action === 'rename' ? [newValue] : [];
+    })));
+    if ((action === 'rename' || action === 'merge') && !field.options.includes(newValue)) field.options.push(newValue);
+  };
+
+  if (!appliesToHistory) {
+    linkedTrades.forEach(trade => {
+      if (!Array.isArray(trade.analytics?.fieldsSnapshot)) {
+        trade.analytics = { ...(trade.analytics || {}), fieldsSnapshot: deepClone(analyticsFieldsForTrade(trade)) };
+      }
+    });
+  }
+
+  (setup.analyticsFields || []).forEach(editField);
+  if (appliesToHistory) {
+    (setup.versions || []).forEach(version => (version.analyticsFields || []).forEach(editField));
+    linkedTrades.forEach(trade => {
+      (trade.analytics?.fieldsSnapshot || []).forEach(editField);
+      if (action !== 'field' && String(trade.analytics?.custom?.[fieldId] ?? '') === oldValue) {
+        trade.analytics.custom[fieldId] = action === 'delete' ? '' : newValue;
+      }
+    });
+  } else {
+    const current = (setup.versions || []).find(version => Number(version.version) === Number(setup.currentVersion));
+    (current?.analyticsFields || []).forEach(editField);
+  }
+}
+function manageAnalyticsField(row) {
+  const setup = setups.find(item => item.id === $('setupId').value);
+  const fieldId = row.dataset.id;
+  if (!setup) return alert('Save the setup before managing historical answers.');
+  const field = (setup.analyticsFields || []).find(item => item.id === fieldId);
+  if (!field) return alert('Save the new field before managing its names or answers.');
+
+  const linkedTrades = trades.filter(trade => trade.setupId === setup.id || (!trade.setupId && String(trade.setup || '').toLowerCase() === String(setup.name || '').toLowerCase()));
+  const historicalAnswers = uniqueSorted([...(field.options || []), ...linkedTrades.map(trade => trade.analytics?.custom?.[fieldId])]);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'card analytics-manage-dialog';
+  dialog.innerHTML = `<h2>Manage ${escapeHtml(field.label)}</h2>
+    <p>These changes save immediately. Other unsaved setup edits are not included.</p>
+    <label>Action<select class="mgAction"><option value="field">Rename Field</option>${field.type === 'dropdown' ? '<option value="rename">Rename Answer</option><option value="delete">Delete Answer</option><option value="merge">Replace With Existing Answer</option>' : ''}</select></label>
+    <label class="mgFieldCurrent">Current Field Name<input readonly value="${escapeHtml(field.label)}" /></label>
+    <label class="mgOldLabel">Existing Answer<select class="mgOld">${historicalAnswers.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('')}</select></label>
+    <label class="mgNameLabel"><span class="mgNameCaption">New Field Name</span><input class="mgNew" /></label>
+    <label class="mgReplacementLabel">Replacement Answer<select class="mgReplacement"></select></label>
+    <label class="mgScopeLabel">Scope<select class="mgScope"><option value="all">Across All Trades</option><option value="future">Going Forward Only</option></select></label>
+    <p class="mgExplanation small"></p><p class="mgCount small"></p>
+    <div class="dialog-actions"><button type="button" class="primary mgApply">Apply</button><button type="button" class="mgCancel">Cancel</button></div>`;
+  document.body.append(dialog);
+  const query = selector => dialog.querySelector(selector);
+  const update = () => {
+    const action = query('.mgAction').value;
+    const oldValue = query('.mgOld').value;
+    query('.mgFieldCurrent').hidden = action !== 'field';
+    query('.mgOldLabel').hidden = action === 'field';
+    query('.mgNameLabel').hidden = action === 'delete' || action === 'merge';
+    query('.mgNameCaption').textContent = action === 'field' ? 'New Field Name' : 'New Answer Name';
+    query('.mgReplacementLabel').hidden = action !== 'merge';
+    query('.mgScope').disabled = action === 'merge';
+    if (action === 'merge') query('.mgScope').value = 'all';
+    const replacement = query('.mgReplacement');
+    const previous = replacement.value;
+    replacement.innerHTML = (field.options || []).filter(value => value !== oldValue).map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+    if (Array.from(replacement.options).some(option => option.value === previous)) replacement.value = previous;
+    query('.mgExplanation').textContent = action === 'field' ? 'Renames the question without changing its answers.' : action === 'delete' ? 'Across all trades, matching historical answers become Not Reviewed.' : action === 'merge' ? 'Moves historical trades to the selected answer and removes the old answer.' : 'Renames the selected answer.';
+    const count = action === 'field'
+      ? linkedTrades.filter(trade => analyticsFieldsForTrade(trade).some(item => item.id === fieldId)).length
+      : linkedTrades.filter(trade => String(trade.analytics?.custom?.[fieldId] ?? '') === oldValue).length;
+    query('.mgCount').textContent = `${count} historical trade${count === 1 ? '' : 's'} match.`;
+  };
+  dialog.addEventListener('change', update);
+  dialog.addEventListener('close', () => dialog.remove());
+  query('.mgCancel').addEventListener('click', () => dialog.close());
+  query('.mgApply').addEventListener('click', () => {
+    const action = query('.mgAction').value;
+    const oldValue = query('.mgOld').value;
+    const newValue = (action === 'merge' ? query('.mgReplacement').value : query('.mgNew').value).trim();
+    const scope = query('.mgScope').value;
+    if (action !== 'delete' && (!newValue || newValue.includes(','))) return alert('Enter a nonempty name without commas.');
+    if (action === 'merge' && (!(field.options || []).includes(newValue) || newValue === oldValue)) return alert('Select a different existing answer.');
+    if (action === 'rename' && newValue !== oldValue && (field.options || []).includes(newValue)) return alert('Use Replace With Existing Answer to combine answers.');
+    if (!confirm(`${query('.mgCount').textContent}\nApply this change ${scope === 'all' ? 'across all trades' : 'going forward only'}?`)) return;
+    applyAnalyticsFieldManagement(setup, linkedTrades, fieldId, action, oldValue, newValue, scope);
+    row.querySelector('.analyticsFieldLabel').value = field.label;
+    row.querySelector('.analyticsFieldOptions').value = (field.options || []).join(', ');
+    saveSetups();
+    save();
+    dialog.close();
+    renderAll();
+  });
+  update();
+  dialog.showModal();
 }
 function analyticsFieldsForTrade(trade) {
   // An empty snapshot is still a historical snapshot; do not inherit later questions.
@@ -3775,6 +3910,112 @@ function analyticsPerformanceCells(stats) {
   return analyticsPerformanceValues(stats).map(value => `<td>${value}</td>`).join('');
 }
 function analyticsStat(label,value){ return `<div class="stat"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`; }
+const crossMetricLabels = ['Total P&L', 'Total R', 'Win %', 'Average R', 'Average Winning R', 'Average Losing R', 'Win/Loss Ratio', 'Average MFE', 'Average MAE', 'Average Capture Rate'];
+function crossMetric(list, metricIndex) {
+  const closed = list.filter(trade => getWinLoss(trade) !== 'Open');
+  const rTrades = closed.filter(trade => validRValue(trade) !== null);
+  const averageValues = values => values.length ? average(values) : null;
+  const values = (items, getter) => items.map(getter).filter(value => value !== null && Number.isFinite(value));
+  const winningAverage = averageValues(values(rTrades.filter(trade => getWinLoss(trade) === 'Win'), validRValue));
+  const losingAverage = averageValues(values(rTrades.filter(trade => getWinLoss(trade) === 'Loss'), validRValue));
+  const rValues = values(rTrades, validRValue);
+  const profitValues = values(closed, trade => analyticsNumber(trade.pl));
+  return [
+    profitValues.length ? profitValues.reduce((sum, value) => sum + value, 0) : null,
+    rValues.length ? rValues.reduce((sum, value) => sum + value, 0) : null,
+    closed.length ? 100 * closed.filter(trade => getWinLoss(trade) === 'Win').length / closed.length : null,
+    averageValues(rValues),
+    winningAverage,
+    losingAverage,
+    winningAverage !== null && losingAverage !== null && losingAverage !== 0 ? winningAverage / Math.abs(losingAverage) : null,
+    averageValues(values(closed, trade => analyticsNumber(trade.analytics?.mfe))),
+    averageValues(values(closed, trade => analyticsNumber(trade.analytics?.mae))),
+    averageValues(values(rTrades, trade => {
+      const mfe = analyticsNumber(trade.analytics?.mfe);
+      return mfe > 0 ? 100 * validRValue(trade) / mfe : null;
+    }))
+  ][metricIndex];
+}
+function refreshCrossSelect(id, options, placeholder = 'Select field') {
+  const select = $(id);
+  const selected = select.value;
+  select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>` + options.map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('');
+  if (options.some(([value]) => value === selected)) select.value = selected;
+}
+function renderCrossComparison(fields, list) {
+  const fieldOptions = [...fields].map(([id, field]) => [id, field.label]);
+  refreshCrossSelect('crossGroup', fieldOptions);
+  refreshCrossSelect('crossCompare', fieldOptions);
+  refreshCrossSelect('crossCondition', fieldOptions, 'No additional condition');
+  const groupField = $('crossGroup').value;
+  const compareField = $('crossCompare').value;
+  const conditionField = $('crossCondition').value;
+  const answerFor = (trade, fieldId) => {
+    const value = trade.analytics?.custom?.[fieldId];
+    return value == null || String(value).trim() === '' ? null : String(value).trim();
+  };
+  const conditionAnswers = conditionField ? uniqueSorted(list.map(trade => answerFor(trade, conditionField))) : [];
+  refreshCrossSelect('crossAnswer', conditionAnswers.map(value => [value, value]), 'Any answer');
+  const conditionAnswer = $('crossAnswer').value;
+  const output = $('crossTable');
+  if (!groupField || !compareField || groupField === compareField) {
+    output.innerHTML = '<p class="empty">Select two different analytics fields.</p>';
+    return;
+  }
+  const matching = list.filter(trade => answerFor(trade, groupField) !== null && answerFor(trade, compareField) !== null && (!conditionField || !conditionAnswer || answerFor(trade, conditionField) === conditionAnswer));
+  const rows = uniqueSorted(matching.map(trade => answerFor(trade, groupField)));
+  const columns = uniqueSorted(matching.map(trade => answerFor(trade, compareField)));
+  const selectedMetrics = Array.from($('crossMetrics').selectedOptions).map(option => Number(option.value));
+  const minimum = Math.max(1, Number($('crossMin').value) || 1);
+  const groups = rows.map(name => ({
+    name,
+    cells: columns.map(column => matching.filter(trade => answerFor(trade, groupField) === name && answerFor(trade, compareField) === column))
+  })).filter(row => row.cells.some(cell => cell.length >= minimum));
+  const cellValue = (row, columnIndex, metricIndex) => row.cells[columnIndex].length < minimum ? null : metricIndex === -1 ? row.cells[columnIndex].length : crossMetric(row.cells[columnIndex], metricIndex);
+  if (crossSort && crossSort.column < columns.length) {
+    groups.sort((left, right) => {
+      const a = cellValue(left, crossSort.column, crossSort.metric);
+      const b = cellValue(right, crossSort.column, crossSort.metric);
+      if (a === null) return b === null ? 0 : 1;
+      if (b === null) return -1;
+      return crossSort.direction * (a - b);
+    });
+  }
+  if (!groups.length) {
+    output.innerHTML = '<p class="empty">No matching combinations at this sample size.</p>';
+    return;
+  }
+  const metrics = [-1, ...selectedMetrics];
+  const format = (value, metric) => {
+    if (metric === -1) return String(value);
+    if (metric === 0) return money(value);
+    if ([2, 9].includes(metric)) return `${value.toFixed(2)}%`;
+    if (metric === 6) return `${value.toFixed(2)}x`;
+    return `${value.toFixed(2)}R`;
+  };
+  output.innerHTML = `<table class="trade-table cross-table"><thead><tr><th rowspan="2">${escapeHtml(fields.get(groupField)?.label || groupField)}</th>${columns.map(column => `<th colspan="${metrics.length}">${escapeHtml(column)}</th>`).join('')}</tr><tr>${columns.map((column, columnIndex) => metrics.map(metric => `<th><button type="button" data-sort="${columnIndex},${metric}">${metric === -1 ? 'Trades' : crossMetricLabels[metric]}</button></th>`).join('')).join('')}</tr></thead><tbody>${groups.map((row, rowIndex) => `<tr><th>${escapeHtml(row.name)}</th>${row.cells.map((cell, columnIndex) => metrics.map(metric => {
+    const value = cellValue(row, columnIndex, metric);
+    const signed = value !== null && [0, 1, 3, 4, 5].includes(metric);
+    const className = signed ? (value > 0 ? 'cross-positive' : value < 0 ? 'cross-negative' : '') : '';
+    return `<td class="${className}">${value === null ? '—' : `<button type="button" data-cell="${rowIndex},${columnIndex}">${format(value, metric)}</button>`}</td>`;
+  }).join('')).join('')}</tr>`).join('')}</tbody></table>`;
+  output.querySelectorAll('[data-sort]').forEach(button => button.addEventListener('click', () => {
+    const [column, metric] = button.dataset.sort.split(',').map(Number);
+    const same = crossSort?.column === column && crossSort?.metric === metric;
+    crossSort = { column, metric, direction: same ? -crossSort.direction : -1 };
+    renderSetupAnalytics();
+  }));
+  output.querySelectorAll('[data-cell]').forEach(button => button.addEventListener('click', () => {
+    const [rowIndex, columnIndex] = button.dataset.cell.split(',').map(Number);
+    crossPlaybookIds = new Set(groups[rowIndex].cells[columnIndex].map(trade => trade.id));
+    $('playbookAnalyticsField').value = '';
+    $('playbookAnalyticsAnswer').value = '';
+    $('playbookScreenshots').value = '';
+    playbookPage = 1;
+    renderPlaybook();
+    document.querySelector('[data-view="playbookView"]').click();
+  }));
+}
 function renderSetupAnalytics() {
   if (!$('setupAnalyticsView')) return;
   renderSetupAnalyticsOptions();
@@ -3796,6 +4037,7 @@ function renderSetupAnalytics() {
   });
   reviewed.forEach(trade => (trade.analytics.fieldsSnapshot || []).forEach(field => fieldMap.set(field.id, field)));
   $('analyticsBreakdowns').innerHTML = [...fieldMap.values()].map(field => renderAnalyticsFieldBreakdown(field, list)).join('') || '<p class="empty">No custom analytics fields yet. Add them in Setup Builder.</p>';
+  renderCrossComparison(fieldMap, list);
   const mistakes = new Map();
   list.filter(t => t.mistakeTag).forEach(trade => {
     if (!mistakes.has(trade.mistakeTag)) mistakes.set(trade.mistakeTag, []);
@@ -3823,6 +4065,18 @@ function renderAnalyticsFieldBreakdown(field, list) {
   return `<div class="analytics-breakdown-block"><h3>${escapeHtml(field.label)}</h3><div class="grade-table-wrap"><table class="trade-table"><thead><tr><th>Value</th><th>Trades</th><th>Win %</th>${analyticsPerformanceLabels.map(label => `<th>${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 if($('addAnalyticsFieldBtn')) $('addAnalyticsFieldBtn').addEventListener('click',()=>{const draft=readSetupDraft();draft.analyticsFields=draft.analyticsFields||[];draft.analyticsFields.push({id:analyticsFieldId(),label:'',type:'yesno',options:[]});fillSetupForm(draft,$('setupSaveMode')?.value||'edit');});
+$('crossMetrics').innerHTML = crossMetricLabels.map((label, index) => `<option value="${index}" ${[2,4].includes(index) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
+$('crossMetrics').size = 5;
+['crossGroup', 'crossCompare', 'crossMetrics', 'crossCondition', 'crossAnswer', 'crossMin'].forEach(id => $(id).addEventListener('change', () => {
+  crossSort = null;
+  if (id === 'crossCondition') $('crossAnswer').value = '';
+  renderSetupAnalytics();
+}));
+$('clearCrossPlaybook').addEventListener('click', () => {
+  crossPlaybookIds = null;
+  playbookPage = 1;
+  renderPlaybook();
+});
 $('analyticsVersion').addEventListener('change', renderSetupAnalytics);
 if($('editSetup')) $('editSetup').addEventListener('change',()=>{const t=trades.find(x=>x.id===$('editId').value)||{};renderTradeCustomAnalytics(String(t.setup || '').toLowerCase() === String($('editSetup').value).toLowerCase() ? t : {setup:$('editSetup').value});});
 ['editMfePrice','editMaePrice'].forEach(id => {
