@@ -152,14 +152,14 @@ export function calculateTradeExcursion(
   const asOf = options.asOf || trade.exitDate || new Date().toISOString().slice(0, 10);
   const executions = normalizedExecutions(trade);
   if (!instrument.providerSymbol || instrument.mode === "UNSUPPORTED") return unavailable(trade, instrument, "No compatible market-data symbol is configured.", provider, interval, asOf);
-  if (!executions.length) return unavailable(trade, instrument, "Entry executions or a complete trade row are required.", provider, interval, asOf);
+  const firstEntry = executions.find((execution) => execution.type === "ENTRY");
+  if (!firstEntry) return unavailable(trade, instrument, "Entry execution details are missing for this trade.", provider, interval, asOf);
 
   const bars = rawBars
     .filter((bar) => bar.time && finite(bar.high) > 0 && finite(bar.low) > 0 && finite(bar.close) > 0)
     .sort((a, b) => a.time.localeCompare(b.time));
   if (!bars.length) return unavailable(trade, instrument, "No compatible intraday bars were returned.", provider, interval, asOf);
 
-  const firstEntry = executions.find((execution) => execution.type === "ENTRY")!;
   const firstEntryTimestamp = timestamp(firstEntry.date, firstEntry.time);
   const anchorBar = bars.find((bar) => timestamp(bar.time.slice(0, 10), bar.time.slice(11)) >= firstEntryTimestamp) || bars.at(-1)!;
   const priceScale = instrument.mode === "ETF_PROXY" ? finite(firstEntry.price) / finite(anchorBar.close) : 1;
