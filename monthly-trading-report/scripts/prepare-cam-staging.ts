@@ -40,6 +40,8 @@ async function prepareCamStaging() {
         create table public.cam_journal_revisions (
           id bigserial primary key, state jsonb not null, reason text not null, created_at timestamptz not null default now()
         );
+        alter table public.app_settings enable row level security;
+        alter table public.cam_journal_revisions enable row level security;
       `);
       const date = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
       const setup = { id: "staging-breakout", name: "Breakout", description: "Synthetic staging example", screenshots: [] };
