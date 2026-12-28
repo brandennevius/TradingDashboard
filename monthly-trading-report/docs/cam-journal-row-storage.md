@@ -4,6 +4,14 @@ Cam’s journal uses individual PostgreSQL rows for trades after the row-storage
 
 The initial dashboard request reads compact chart and filter fields. Date and portfolio changes can query those rows in PostgreSQL. Opening the Trade Log or another journal view loads full records. Import and export also load the full journal before using it. A save sends changed trades and settings with the version the browser last read. The server rejects an outdated version so a second browser cannot silently overwrite a newer save.
 
+## Cam’s branch preview
+
+Use the Vercel Preview for `codex/cam-journal-trade-rows`. Scope `DATABASE_URL`, `CAM_JOURNAL_STAGING=true`, `TRADER_USERS`, and `APP_SECRET` to Preview and this Git branch. Use an empty PostgreSQL database dedicated to staging, a staging-only Cam login, and a separate session secret. Keep these values in Vercel’s environment settings.
+
+The staging build seeds two synthetic trades and applies the actual row migration. A later build keeps Cam’s edits. The initializer requires this exact preview branch, rejects the production Supabase project, and refuses an existing database without the staging marker. It uses no production backup or screenshots.
+
+Once the preview is ready, verify that Cam can sign in, filter by Staging Swing or Staging Day, open the Trade Log, edit a synthetic trade, and see the edit after a reload. Cam can also upload a sample screenshot and open it again. If Preview Protection is enabled, use a preview-specific share link or a scoped invitation in addition to the journal login.
+
 ## Activation
 
 1. Deploy the row-aware API and browser code. Before the database migration, the app continues to use the existing whole-journal storage. Wait for working database access and rehearse on an isolated copy first.

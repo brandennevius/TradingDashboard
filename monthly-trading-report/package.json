@@ -18,7 +18,8 @@
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node scripts/run-node-tests.mjs",
     "test:e2e": "node scripts/run-browser-tests.mjs",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "prebuild": "node --import tsx scripts/prepare-cam-staging.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1163.0",
