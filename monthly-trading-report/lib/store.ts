@@ -6,6 +6,7 @@ import fs from "fs/promises";
 import { MERGED_TRADE_SOURCE, mergeTradeRecords, undoTradeMerge, reconcileTradeMerges } from "./trade-merge";
 import { versionSetupTemplates } from "./setup-versioning";
 import crypto from "crypto";
+import { applyCamTradeRows, camRowStateSql, CamJournalConflict, type CamJournalPatch } from "./cam-journal-rows";
 import path from "path";
 import { Pool, type PoolClient } from "pg";
 import {
@@ -2283,9 +2284,44 @@ export async function getCamJournalState() {
   }
 
   await ensureSettingsTable();
-  const result = await db.query("select value from app_settings where key = $1", ["cam_journal_state"]);
-  const state = (result.rows[0]?.value && typeof result.rows[0].value === "object" ? result.rows[0].value : {}) as Record<string, unknown>;
+  const result = await db.query(`
+    select case when value->>'tradeStorage' = 'rows-v1' then jsonb_build_object('tradeStorage', 'rows-v1')
+      else value end as state from app_settings where key = 'cam_journal_state'`);
+  const state = (result.rows[0]?.state && typeof result.rows[0].state === "object" ? result.rows[0].state : {}) as Record<string, unknown>;
+  if (state.tradeStorage === "rows-v1") {
+    const rows = await db.query(`select ${camRowStateSql} as state from app_settings where key = 'cam_journal_state'`);
+    return rows.rows[0].state as Record<string, unknown>;
+  }
   return migrateCamJournalEmbeddedScreenshots(state);
+}
+
+const camDashboardFields = [
+  "id", "ticker", "symbol", "date", "entryTime", "exitDate", "exitTime", "status", "portfolioTag",
+  "setup", "grade", "direction", "secondaryTag", "mistakeTag", "pl", "risk", "rMultiple"
+];
+
+export async function getCamDashboardState(start: string, end: string, portfolios: string[]) {
+  const db = getPool();
+  if (!db) return null;
+  await ensureSettingsTable();
+  const layout = await db.query("select value->>'tradeStorage' as storage from app_settings where key = 'cam_journal_state'");
+  if (layout.rows[0]?.storage !== "rows-v1") return null;
+  const result = await db.query(`select
+    jsonb_build_object(
+      'setups', (select coalesce(jsonb_agg(jsonb_build_object('name', item->'name')), '[]'::jsonb)
+        from jsonb_array_elements(case when jsonb_typeof(value->'setups') = 'array' then value->'setups' else '[]'::jsonb end) as setups(item)),
+      'portfolios', value->'portfolios', 'tags', value->'tags',
+      'trades', (select coalesce(jsonb_agg(projected.trade order by t.position, t.id), '[]'::jsonb)
+        from cam_journal_trades t
+        cross join lateral (select jsonb_object_agg(key, field) as trade
+          from jsonb_each(t.trade) as item(key, field) where key = any($4::text[])) projected
+        where ($1 = '' or t.entry_date = '' or t.entry_date >= $1)
+          and ($2 = '' or t.entry_date = '' or t.entry_date <= $2)
+          and (cardinality($3::text[]) = 0 or t.portfolio_key = any($3::text[])))) as state,
+    value->>'rowVersion' as row_version
+    from app_settings where key = 'cam_journal_state' and value->>'tradeStorage' = 'rows-v1'`,
+    [start, end, portfolios, camDashboardFields]);
+  return result.rows[0] ? { state: result.rows[0].state, rowVersion: String(result.rows[0].row_version) } : null;
 }
 
 async function insertScreenshot(
@@ -2394,9 +2430,11 @@ export async function snapshotCamJournalState(reason = "nightly") {
   try {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtext('cam-journal-revisions'))");
+    const layout = await client.query("select value->>'tradeStorage' as storage from app_settings where key = 'cam_journal_state'");
+    const stateSql = layout.rows[0]?.storage === "rows-v1" ? camRecoveryStateSql : "value";
     // Copy the state inside PostgreSQL. Only presence and insert status cross the pooler.
     const result = await client.query(`with live as (
-      select value from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
+      select ${stateSql} as value from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
     ), inserted as (
       insert into cam_journal_revisions (state, reason)
       select value, $1 from live where $1 <> 'nightly' or not exists (
@@ -2446,17 +2484,9 @@ export async function saveCamJournalState(state: Record<string, unknown>) {
   try {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtext('cam-journal-revisions'))");
-    const revision = await client.query<{ id: string }>(
-      `insert into cam_journal_revisions (state, reason)
-       select value, 'save' from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
-       for update returning id`
-    );
-    if (revision.rows[0]) {
-      // Retain the latest pre-save copy under the journal's transaction lock.
-      await client.query("delete from cam_journal_revisions where reason = 'save' and id <> $1", [
-        revision.rows[0].id
-      ]);
-    }
+    const layout = await client.query("select value->>'tradeStorage' as storage from app_settings where key = 'cam_journal_state' for update");
+    if (layout.rows[0]?.storage === "rows-v1") throw new CamJournalConflict("Reload Cam’s journal to use the current save format.");
+    await keepCamPreSaveRevision(client, "value");
     await client.query(
       `
       insert into app_settings (key, value)
@@ -2467,6 +2497,50 @@ export async function saveCamJournalState(state: Record<string, unknown>) {
     );
     await client.query("commit");
     return normalized;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+const camRecoveryStateSql = `(${camRowStateSql}) - 'tradeStorage' - 'rowVersion'`;
+
+async function keepCamPreSaveRevision(client: PoolClient, stateSql: string) {
+  const revision = await client.query<{ id: string }>(
+    `insert into cam_journal_revisions (state, reason)
+     select ${stateSql}, 'save' from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
+     for update returning id`
+  );
+  if (revision.rows[0]) {
+    await client.query("delete from cam_journal_revisions where reason = 'save' and id <> $1", [revision.rows[0].id]);
+  }
+}
+
+export async function patchCamJournalRows(patch: CamJournalPatch) {
+  const db = getPool();
+  if (!db) throw new CamJournalConflict("Cam trade row storage is unavailable.");
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock(hashtext('cam-journal-revisions'))");
+    const state = await client.query(
+      "select value->>'rowVersion' as version from app_settings where key = 'cam_journal_state' and value->>'tradeStorage' = 'rows-v1' for update"
+    );
+    if (state.rows[0]?.version !== patch.baseVersion) {
+      throw new CamJournalConflict("The shared journal changed. Reload it before saving these changes.");
+    }
+
+    await keepCamPreSaveRevision(client, camRecoveryStateSql);
+    await applyCamTradeRows(client, patch);
+    const rowVersion = crypto.randomUUID();
+    await client.query(`
+      update app_settings set value = value || $1::jsonb, updated_at = now()
+      where key = 'cam_journal_state'`,
+      [JSON.stringify({ ...patch.settings, rowVersion, updatedAt: new Date().toISOString() })]);
+    await client.query("commit");
+    return rowVersion;
   } catch (error) {
     await client.query("rollback");
     throw error;

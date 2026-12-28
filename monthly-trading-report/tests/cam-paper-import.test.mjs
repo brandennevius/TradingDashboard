@@ -134,6 +134,7 @@ test('Cam Journal upload handler imports the attached file and reports matching 
   let saves = 0;
   const context = vm.createContext({
     ...parser, trades: [], selectedTradeIds: new Set(),
+    journalBootPromise: Promise.resolve(), journalReadOnly: false, dashboardPreview: false,
     save: () => { saves++; }, renderAll() {},
     showImportStatus: text => { status = text; },
     escapeHtml: text => text, money: value => Number(value).toFixed(2), console
