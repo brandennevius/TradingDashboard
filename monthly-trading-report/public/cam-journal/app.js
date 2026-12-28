@@ -20,6 +20,14 @@ let currentSessionUser = null;
 let feedbackPollTimer = null;
 let localCacheWarningShown = false;
 let remoteStateLoaded = false;
+let remoteRowVersion = '';
+let lastSavedCamState = null;
+let remoteSaveInFlight = Promise.resolve();
+let dashboardPreview = false;
+let completeJournalLoad = null;
+let journalBootPromise = null;
+let dashboardScopeRequest = null;
+let dashboardScopedTrades = null;
 let remoteSaveBlockedNoticeShown = false;
 let bootingJournal = true;
 function loadJson(key, fallback) {
@@ -72,7 +80,11 @@ function gradeRank(value) { const g = String(value || 'Ungraded').trim() || 'Ung
 function compareMaybeGrade(av, bv, key, dir) { if (key === 'grade') return (gradeRank(av) - gradeRank(bv)) * dir; if (typeof av === 'number' || typeof bv === 'number') return (Number(av)-Number(bv))*dir; return String(av).localeCompare(String(bv))*dir; }
 
 document.querySelectorAll('.navBtn').forEach(btn => {
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', async () => {
+    await journalBootPromise;
+    if (dashboardPreview && btn.dataset.view !== 'dashboardView') {
+      if (!await loadCompleteJournal()) return;
+    }
     document.querySelectorAll('.navBtn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     btn.classList.add('active');
@@ -121,7 +133,34 @@ function saveLocalCache(key, value, fallbackValue) {
   }
 }
 
-async function saveRemoteStateNow() {
+function captureCamSaveState(state) {
+  const { trades: currentTrades, ...settings } = state;
+  const tradeJson = new Map(currentTrades.map(trade => [trade.id, JSON.stringify(trade)]));
+  if (tradeJson.size !== currentTrades.length || currentTrades.some(trade => typeof trade.id !== 'string' || !trade.id.trim())) {
+    throw new Error('Each trade needs a unique ID before the journal can save.');
+  }
+  return { tradeJson, order: currentTrades.map(trade => trade.id), settings: JSON.stringify(settings) };
+}
+
+function buildCamSavePatch(before, after, baseVersion) {
+  const upserts = [...after.tradeJson]
+    .filter(([id, value]) => before.tradeJson.get(id) !== value)
+    .map(([_id, value]) => JSON.parse(value));
+  const deletedIds = before.order.filter(id => !after.tradeJson.has(id));
+  const reordered = before.order.length !== after.order.length || before.order.some((id, i) => id !== after.order[i]);
+  const settingsChanged = before.settings !== after.settings;
+  if (!upserts.length && !deletedIds.length && !reordered && !settingsChanged) return null;
+  return { baseVersion, upserts, deletedIds, order: reordered ? after.order : undefined,
+    settings: settingsChanged ? JSON.parse(after.settings) : undefined };
+}
+
+function saveRemoteStateNow() {
+  const result = remoteSaveInFlight.then(writeRemoteCamState);
+  remoteSaveInFlight = result.catch(() => {});
+  return result;
+}
+
+async function writeRemoteCamState() {
   if (journalReadOnly || !remoteStateLoaded) {
     if (!journalReadOnly && !remoteStateLoaded && !remoteSaveBlockedNoticeShown) {
       remoteSaveBlockedNoticeShown = true;
@@ -130,18 +169,28 @@ async function saveRemoteStateNow() {
     return false;
   }
   const state = currentJournalState();
-  const stateBytes = jsonByteSize(state);
+  const snapshot = remoteRowVersion ? captureCamSaveState(state) : null;
+  const patch = snapshot ? buildCamSavePatch(lastSavedCamState, snapshot, remoteRowVersion) : null;
+  if (snapshot && !patch) return true;
+  const payload = patch || { state };
+  const stateBytes = jsonByteSize(payload);
   if (stateBytes > 3000000) {
     throw new Error(`Journal state is still too large (${(stateBytes / 1000000).toFixed(2)} MB). Embedded screenshots must be migrated first.`);
   }
   const response = await fetch(REMOTE_STATE_ENDPOINT, {
-    method: 'PUT',
+    method: patch ? 'PATCH' : 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ state })
+    body: JSON.stringify(payload)
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(data.error || `Shared journal save failed (${response.status}).`);
+  }
+  if (patch) {
+    const saved = await response.json();
+    if (!saved.rowVersion) throw new Error('The journal did not confirm the saved version. Reload before editing.');
+    lastSavedCamState = snapshot;
+    remoteRowVersion = saved.rowVersion;
   }
   return true;
 }
@@ -445,7 +494,7 @@ function formatDisplayTime(value) {
 
 function tradeDateValue(t) { return t.date || ''; }
 
-function getReportFilteredTrades() {
+function getReportFilteredTrades(sourceTrades = trades) {
   const start = $('reportStartDate')?.value || '';
   const end = $('reportEndDate')?.value || '';
   const tickers = getSelectValues('reportTicker');
@@ -456,7 +505,7 @@ function getReportFilteredTrades() {
   const gradesSelected = getSelectValues('reportGrade');
   const secondarySelected = getSelectValues('reportSecondaryTag');
   const mistakeSelected = getSelectValues('reportMistakeTag');
-  return trades.filter(t => {
+  return sourceTrades.filter(t => {
     const d = tradeDateValue(t);
     if (start && d && d < start) return false;
     if (end && d && d > end) return false;
@@ -800,7 +849,7 @@ function updateAtrStats() {
 }
 
 function renderDashboardReports() {
-  const filtered = getReportFilteredTrades();
+  const filtered = getReportFilteredTrades(dashboardPreview && dashboardScopedTrades ? dashboardScopedTrades : trades);
   const closed = filtered.filter(t => (t.status || 'Closed') === 'Closed');
   const wins = closed.filter(t => getWinLoss(t) === 'Win');
   const losses = closed.filter(t => getWinLoss(t) === 'Loss');
@@ -1529,7 +1578,7 @@ function refreshReportFilterOptions() {
   });
   updateDatePickerLabels();
   enhanceMultiSelects();
-  refreshComparisonOptions();
+  if (!dashboardPreview) refreshComparisonOptions();
 }
 
 
@@ -2436,6 +2485,12 @@ $('imageDialog').addEventListener('click', (event) => {
 $('search').addEventListener('input', renderTrades);
 if ($('setupFilter')) $('setupFilter').addEventListener('change', renderTrades);
 function refreshReportsAndTradeLog() {
+  if (dashboardPreview) {
+    dashboardScopedTrades = null;
+    renderDashboardReports();
+    void loadDashboardScope();
+    return;
+  }
   renderDashboardReports();
   renderTrades();
   renderDataHealth();
@@ -2499,7 +2554,9 @@ function setupNameForExport(trade) {
   return linked?.name || trade?.setupScore?.setupName || trade?.setup || '';
 }
 
-function exportJournalCsv() {
+async function exportJournalCsv() {
+  await journalBootPromise;
+  if (dashboardPreview && !await loadCompleteJournal()) return;
   const headers = ['Date','Ticker','Quantity','Price Entered','Stop Loss','Target','','ATR','','Setup','Grade','Date closed','Price closed'];
   const csvValue = (value) => '"' + String(value ?? '').replaceAll('\r', ' ').replaceAll('\n', ' ').replaceAll('\"', '""') + '"';
   const rows = (trades || []).map(t => [
@@ -2553,6 +2610,9 @@ if ($('backupImportInput')) $('backupImportInput').addEventListener('change', ev
 
 async function importBrokerCsvFile(file) {
   if (!file) return;
+  await journalBootPromise;
+  if (journalReadOnly) return;
+  if (dashboardPreview && !await loadCompleteJournal()) return;
   try {
     const rows = parseCsv(await file.text());
     const { executions, skippedTradeRows } = statementExecutions(rows);
@@ -3505,45 +3565,110 @@ function applyReadOnlyUi() {
   });
 }
 
-async function loadRemoteJournalState() {
+function applyCamRemoteState(data) {
+  const state = data.state || {};
+  journalReadOnly = Boolean(data.readOnly);
+  currentSessionUser = data.user || null;
+  trades = Array.isArray(state.trades) ? state.trades : trades;
+  setups = Array.isArray(state.setups) ? state.setups : setups;
+  portfolios = Array.isArray(state.portfolios) ? state.portfolios : portfolios;
+  tags = state.tags && typeof state.tags === 'object' ? state.tags : tags;
+  monthlyReviews = state.monthlyReviews && typeof state.monthlyReviews === 'object' ? state.monthlyReviews : monthlyReviews;
+  watchlistItems = Array.isArray(state.watchlistItems) ? state.watchlistItems : watchlistItems;
+}
+
+async function loadRemoteJournalState({ dashboard = false } = {}) {
   try {
-    const response = await fetch(REMOTE_STATE_ENDPOINT);
+    const response = await fetch(dashboard ? `${REMOTE_STATE_ENDPOINT}?view=dashboard` : REMOTE_STATE_ENDPOINT);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load remote journal.');
-    const state = data.state || {};
-    remoteStateLoaded = true;
+    applyCamRemoteState(data);
+    dashboardPreview = Boolean(data.dashboard);
+    remoteStateLoaded = !dashboardPreview;
     remoteSaveBlockedNoticeShown = false;
-    journalReadOnly = Boolean(data.readOnly);
-    currentSessionUser = data.user || null;
-    trades = Array.isArray(state.trades) ? state.trades : trades;
-    setups = Array.isArray(state.setups) ? state.setups : setups;
-    portfolios = Array.isArray(state.portfolios) ? state.portfolios : portfolios;
-    tags = state.tags && typeof state.tags === 'object' ? state.tags : tags;
-    monthlyReviews = state.monthlyReviews && typeof state.monthlyReviews === 'object' ? state.monthlyReviews : monthlyReviews;
-    watchlistItems = Array.isArray(state.watchlistItems) ? state.watchlistItems : watchlistItems;
+    if (dashboardPreview) return true;
+
+    remoteRowVersion = data.rowVersion || '';
+    lastSavedCamState = remoteRowVersion ? captureCamSaveState(currentJournalState()) : null;
     saveLocalCache(STORAGE_KEY, trades, tradesWithoutCachedScreenshots());
     saveLocalCache(SETUPS_KEY, setups, setupsWithoutCachedScreenshots());
     saveLocalCache(PORTFOLIOS_KEY, portfolios, portfolios);
     saveLocalCache(TAGS_KEY, tags, tags);
     saveLocalCache(REVIEWS_KEY, monthlyReviews || {}, monthlyReviews || {});
     saveLocalCache(WATCHLIST_KEY, watchlistItems || [], watchlistItems || []);
+    return true;
   } catch (err) {
     remoteStateLoaded = false;
     console.error('Remote journal load failed', err);
-    showImportStatus('<strong>Could not load the shared database copy.</strong><br><span class="small">Showing browser cached journal data if available.</span>');
+    showImportStatus('<strong>Could not load the shared database copy.</strong><br><span class="small">Reload to try again.</span>');
+    return false;
   }
 }
 
-async function bootJournal() {
-  await loadRemoteJournalState();
+async function loadDashboardScope() {
+  dashboardScopeRequest?.abort();
+  const params = new URLSearchParams({ view: 'dashboard' });
+  const start = $('reportStartDate').value;
+  const end = $('reportEndDate').value;
+  const selectedPortfolios = getSelectValues('reportPortfolio');
+  if (!start && !end && !selectedPortfolios.length) return;
+  if (start) params.set('start', start);
+  if (end) params.set('end', end);
+  selectedPortfolios.forEach(value => params.append('portfolio', value === '__NONE__' ? '' : value.slice('portfolio:'.length)));
+  const controller = new AbortController();
+  dashboardScopeRequest = controller;
+  try {
+    const response = await fetch(`${REMOTE_STATE_ENDPOINT}?${params}`, { signal: controller.signal });
+    const data = response.ok ? await response.json() : null;
+    if (!controller.signal.aborted && dashboardPreview && data?.dashboard && Array.isArray(data.state?.trades)) {
+      dashboardScopedTrades = data.state.trades;
+      renderDashboardReports();
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) console.warn('Could not refine dashboard data', error);
+  }
+}
+
+function initializeCompleteJournal() {
   ensureDefaultSetups();
   ensureStableDataIds();
   fillSetupForm(newSetupDraft());
   fillPortfolioForm();
   if ($('date')) $('date').valueAsDate = new Date();
-  initSortableTables();
   renderAll();
   applyReadOnlyUi();
+}
+
+function loadCompleteJournal() {
+  if (!completeJournalLoad) {
+    const main = document.querySelector('main');
+    main.setAttribute('aria-busy', 'true');
+    completeJournalLoad = (async () => {
+      dashboardScopeRequest?.abort();
+      if (!await loadRemoteJournalState()) return false;
+      dashboardScopedTrades = null;
+      bootingJournal = true;
+      try { initializeCompleteJournal(); }
+      finally { bootingJournal = false; }
+      return true;
+    })().finally(() => {
+      main.setAttribute('aria-busy', 'false');
+      completeJournalLoad = null;
+    });
+  }
+  return completeJournalLoad;
+}
+
+async function bootJournal() {
+  await loadRemoteJournalState({ dashboard: true });
+  initSortableTables();
+  if (dashboardPreview) {
+    refreshReportFilterOptions();
+    renderDashboardReports();
+    applyReadOnlyUi();
+  } else {
+    initializeCompleteJournal();
+  }
   bootingJournal = false;
   document.querySelector('main').setAttribute('aria-busy', 'false');
 }
@@ -4089,7 +4214,7 @@ if($('editSetup')) $('editSetup').addEventListener('change',()=>{const t=trades.
 });
 
 
-bootJournal();
+journalBootPromise = bootJournal();
 document.querySelectorAll('.datePickerBtn').forEach(btn => btn.addEventListener('click', (event) => { event.stopPropagation(); openDatePicker(btn); }));
 ['compareSetupA','compareSetupB','compareVersionA','compareVersionB','compareGradeA','compareGradeB','breakdownSetupFilter'].forEach(id => { if ($(id)) $(id).addEventListener('change', () => { refreshComparisonOptions(); renderSetupComparison(); }); });
 if ($('resetComparisonFilters')) $('resetComparisonFilters').addEventListener('click', () => { ['compareSetupA','compareSetupB','breakdownSetupFilter'].forEach(id => { if ($(id)) $(id).value = ''; }); ['compareVersionA','compareVersionB'].forEach(id => { if ($(id)) $(id).value = 'current'; }); ['compareGradeA','compareGradeB'].forEach(id => { if ($(id)) setSelectValues(id, []); }); refreshComparisonOptions(); renderSetupComparison(); });

@@ -26,7 +26,8 @@ function configuredUsers(): Array<TraderUser & { password: string }> {
       };
     });
 
-  if (!users.some((user) => user.id === "tim")) {
+  const camStagingPreview = process.env.VERCEL_ENV === "preview" && process.env.CAM_JOURNAL_STAGING === "true";
+  if (!camStagingPreview && !users.some((user) => user.id === "tim")) {
     users.push({
       id: "tim",
       name: "Tim",
