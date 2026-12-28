@@ -6,7 +6,7 @@ The initial dashboard request reads compact chart and filter fields. Date and po
 
 ## Cam’s branch preview
 
-Use the Vercel Preview for `codex/cam-journal-trade-rows`. Scope `DATABASE_URL`, `CAM_JOURNAL_STAGING=true`, `TRADER_USERS`, and `APP_SECRET` to Preview and this Git branch. Use an empty PostgreSQL database dedicated to staging, a staging-only Cam login, and a separate session secret. Keep these values in Vercel’s environment settings.
+Use the Vercel Preview for `codex/cam-journal-trade-rows`. Scope `DATABASE_URL`, `CAM_JOURNAL_STAGING=true`, `TRADER_USERS`, and `APP_SECRET` to Preview and this Git branch. Use an empty PostgreSQL database dedicated to staging, a staging-only Cam login, and a separate session secret. Keep these values in Vercel’s environment settings. For Supabase staging, set the published root certificate as `CAM_STAGING_DB_CA` on the same branch and omit URL-level SSL parameters so the PostgreSQL client uses the certificate and hostname verification.
 
 The staging build seeds two synthetic trades and applies the actual row migration. A later build keeps Cam’s edits. The initializer requires this exact preview branch, rejects the production Supabase project, and refuses an existing database without the staging marker. It uses no production backup or screenshots.
 

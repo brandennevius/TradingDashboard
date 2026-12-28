@@ -16,8 +16,13 @@ async function prepareCamStaging() {
     throw new Error("Cam staging initialization refused the production Supabase project.");
   }
 
+  const url = new URL(connection);
+  const ca = process.env.CAM_STAGING_DB_CA;
+  const usesSupabase = url.hostname.endsWith(".supabase.com") || url.hostname.endsWith(".supabase.co");
+  if (usesSupabase && !ca) throw new Error("Configure the Supabase CA certificate for Cam staging.");
   const client = new Client({
     connectionString: connection,
+    ssl: ca ? { ca, rejectUnauthorized: true } : undefined,
     connectionTimeoutMillis: 8_000
   });
   await client.connect();

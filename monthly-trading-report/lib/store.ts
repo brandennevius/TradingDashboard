@@ -62,9 +62,13 @@ export function getPool() {
       // Serverless instances share backend connections through transaction mode.
       databaseUrl.port = "6543";
     }
+    const stagingCA = process.env.VERCEL_ENV === "preview" && process.env.CAM_JOURNAL_STAGING === "true"
+      ? process.env.CAM_STAGING_DB_CA
+      : undefined;
     pool = new Pool({
       connectionString: useTransactionPooler ? databaseUrl.toString() : configuredUrl,
-      ssl: configuredUrl.includes("localhost") ? false : { rejectUnauthorized: false }
+      ssl: stagingCA ? { ca: stagingCA, rejectUnauthorized: true }
+        : configuredUrl.includes("localhost") ? false : { rejectUnauthorized: false }
     });
     if (useTransactionPooler) console.info("Database pool: Supabase transaction mode (6543)");
   }
