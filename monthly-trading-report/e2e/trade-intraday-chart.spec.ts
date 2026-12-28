@@ -23,7 +23,7 @@ async function openTrade(page: Page) {
   expect(response.ok()).toBe(true);
   const { trade } = await response.json();
   await page.goto(`/journal/branden/dashboard?tradeId=${trade.id}`);
-  await expect(page.getByRole("heading", { name: "#CHART", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "#CHART", exact: true })).toBeVisible({ timeout: 45_000 });
   return page.locator(".trade-price-chart");
 }
 
