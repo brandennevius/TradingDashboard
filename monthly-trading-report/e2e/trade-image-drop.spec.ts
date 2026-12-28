@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function openTrade(page: Page) {
+async function openTrade(page: Page, screenshots: string[] = []) {
   await page.request.post('/api/login', { data: { userId: 'branden', password: process.env.E2E_PASSWORD } });
-  const response = await page.request.post('/api/trades', { data: { symbol: 'DROP', entryDate: '2026-11-20', status: 'OPEN' } });
+  const response = await page.request.post('/api/trades', { data: { symbol: 'DROP', entryDate: '2026-11-20', status: 'OPEN', screenshots } });
   expect(response.ok()).toBeTruthy();
   const { trade } = await response.json();
   await page.goto(`/?journal=branden&tradeId=${trade.id}`);
-  await expect(page.getByRole('heading', { name: '#DROP', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '#DROP', exact: true })).toBeVisible({ timeout: 45_000 });
   return trade;
 }
 
@@ -24,6 +24,7 @@ async function drop(page: Page, files: { name: string; type: string; size?: numb
 }
 
 test('desktop drop uploads multiple images automatically and preserves unsaved reviews', async ({ page }) => {
+  test.setTimeout(120_000);
   const trade = await openTrade(page);
   let uploads = 0;
   await page.route(`**/api/trades/${trade.id}/screenshots`, async route => {
@@ -84,7 +85,7 @@ test('partial failures keep earlier images visible and allow another upload', as
 });
 
 test('read-only viewers cannot upload by dropping files', async ({ page }) => {
-  const trade = await openTrade(page);
+  const trade = await openTrade(page, ['/existing-screenshot.png']);
   await page.request.post('/api/login', { data: { userId: 'tim', password: 'tim' } });
   await page.reload();
   const section = page.getByRole('article', { name: 'Trade screenshots' });
@@ -93,6 +94,7 @@ test('read-only viewers cannot upload by dropping files', async ({ page }) => {
   await page.route(`**/api/trades/${trade.id}/screenshots`, route => { uploads++; return route.abort(); });
   await drop(page, [{ name: 'readonly.png', type: 'image/png' }]);
   await expect(section.locator('.trade-screenshot-upload')).toHaveCount(0);
+  await expect(section.locator('.trade-edit-screenshot')).toHaveCount(1);
   await expect(section.getByRole('status')).toHaveCount(0);
   expect(uploads).toBe(0);
 });

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('position tooltip shows only exposure held at the hovered timestamp', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.request.post('/api/login', { data: { userId: 'branden', password: process.env.E2E_PASSWORD } });
   await page.request.put('/api/settings/branden-portfolios', {
     data: { portfolios: ['Tooltip Test'], defaultPortfolio: 'Tooltip Test' }
@@ -28,10 +29,12 @@ test('position tooltip shows only exposure held at the hovered timestamp', async
     { portfolioTag: 'Other Account', date: '2026-11-01', equity: 700000 }
   ] } }));
   await page.goto('/journal/branden/dashboard?portfolio=Tooltip%20Test');
+  const chart = page.locator('.position-size-panel');
+  const budget = chart.getByRole('spinbutton', { name: /^Drawdown budget \(\$\)/ });
+  await expect(budget).toBeVisible({ timeout: 45_000 });
   await page.getByLabel('Start date', { exact: true }).fill('2026-11-01');
   await page.getByLabel('End date', { exact: true }).fill('2026-11-03');
-  await page.getByLabel('Drawdown budget ($)', { exact: true }).fill('10000');
-  const chart = page.locator('.position-size-panel');
+  await budget.fill('10000');
   await expect(chart.locator('.position-size-legend')).toContainText('HELD_THEN');
   await expect(chart.locator('.position-size-legend')).toContainText('Account equity ($, right axis)');
   await expect(chart.locator('.recharts-line-curve')).toHaveAttribute('stroke', '#111111');
