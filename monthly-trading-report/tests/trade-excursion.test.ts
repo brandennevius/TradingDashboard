@@ -90,6 +90,18 @@ test("rejects malformed or absent market bars rather than returning zero", () =>
   assert.equal(result.maeDollars, null);
 });
 
+test("reports unavailable MAE/MFE for an imported exit with no entry execution", () => {
+  const exitOnly = trade({ executions: [execution("x1", "EXIT", "11:00:00", 10, 110)] });
+  const result = calculateTradeExcursion(exitOnly, [
+    { time: "2026-09-01 09:30:00", open: 100, high: 103, low: 98, close: 101 }
+  ]);
+
+  assert.equal(result.status, "UNAVAILABLE");
+  assert.match(result.reason, /entry execution details are missing/i);
+  assert.equal(result.mfeDollars, null);
+  assert.equal(result.maeDollars, null);
+});
+
 test("execution changes invalidate the excursion input hash", () => {
   const original = trade();
   const changed = trade({ executions: original.executions.map((item, index) => index === 0 ? { ...item, price: item.price + 1 } : item) });

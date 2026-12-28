@@ -1765,6 +1765,7 @@ export default function Home() {
   const [selectedTradeIds, setSelectedTradeIds] = useState<string[]>([]);
   const [selectedTradeExcursion, setSelectedTradeExcursion] = useState<TradeExcursionResult | null>(null);
   const [isTradeExcursionLoading, setIsTradeExcursionLoading] = useState(false);
+  const [tradeExcursionError, setTradeExcursionError] = useState("");
   const [detailNavigationIds, setDetailNavigationIds] = useState<string[]>([]);
   const [selectedHiddenTradeIds, setSelectedHiddenTradeIds] = useState<string[]>([]);
   const [fullscreenScreenshot, setFullscreenScreenshot] = useState<{ src: string; alt: string } | null>(null);
@@ -2244,13 +2245,24 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     setSelectedTradeExcursion(null);
+    setTradeExcursionError("");
     setIsTradeExcursionLoading(false);
     if (!selectedTrade?.id) return;
     setIsTradeExcursionLoading(true);
     fetch(`/api/trades/${encodeURIComponent(selectedTrade.id)}/excursion`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
-        if (!cancelled && response.ok) setSelectedTradeExcursion(data.excursion || null);
+        if (cancelled) return;
+        if (!response.ok) {
+          setTradeExcursionError(`The journal could not load MAE/MFE (HTTP ${response.status}).`);
+        } else if (data.excursion) {
+          setSelectedTradeExcursion(data.excursion);
+        } else {
+          setTradeExcursionError("The journal returned no MAE/MFE result.");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTradeExcursionError("The MAE/MFE request could not reach the journal.");
       })
       .finally(() => {
         if (!cancelled) setIsTradeExcursionLoading(false);
@@ -5378,7 +5390,8 @@ export default function Home() {
                 </div>
                 {isTradeExcursionLoading ? <p role="status">Calculating excursion…</p>
                   : selectedTradeExcursion?.status === "ESTIMATED_PROXY" ? <p title={selectedTradeExcursion.reason}>Estimated using a proxy instrument.</p>
-                  : selectedTradeExcursion?.status !== "AVAILABLE" ? <p title={selectedTradeExcursion?.reason}>Excursion data unavailable.</p>
+                  : selectedTradeExcursion?.status !== "AVAILABLE"
+                    ? <p role="status">{selectedTradeExcursion?.reason || tradeExcursionError || "Excursion data unavailable."}</p>
                   : null}
               </div>
             </article>
