@@ -65,13 +65,25 @@ test("PostgreSQL Storage cutover preserves live saves, history checkpoints, shar
     // Existing old checkpoints survive both routine saves and the nightly job.
     await pool.query("insert into cam_journal_revisions(state,reason,created_at) values ('{}','recovery-pinned',now()-interval '200 days'), ('{}','migration-pinned',now()-interval '200 days'), ('{}','nightly',now()-interval '120 days')");
     await store.saveCamJournalState({ trades: [{ id: "live-2" }] });
+    const camVersion = await store.getCamJournalReadVersion();
     await store.saveCamJournalState({ trades: [{ id: "live-3" }] });
+    const latestCamVersion = await store.getCamJournalReadVersion();
+    assert.notEqual(latestCamVersion, camVersion);
     assert.deepEqual((await store.getCamJournalState()).trades, [{ id: "live-3" }]);
     const saves = await pool.query("select state from cam_journal_revisions where reason='save'");
     assert.equal(saves.rows.length, 1);
     assert.deepEqual(saves.rows[0].state.trades, [{ id: "live-2" }]);
     assert.equal((await store.snapshotCamJournalState()).created, true);
     assert.equal((await store.snapshotCamJournalState()).created, false);
+    assert.equal(await store.getCamJournalReadVersion(), latestCamVersion);
+    const tradeVersion = await store.getBrandenTradeLogReadVersion();
+    await pool.query("update trade_logs set notes = 'revised' where id = $1", [original.id]);
+    const latestTradeVersion = await store.getBrandenTradeLogReadVersion();
+    assert.notEqual(latestTradeVersion, tradeVersion);
+    await pool.query("update app_settings set value = '{}' where key = 'setup_checklist_templates'");
+    assert.notEqual(await store.getBrandenTradeLogReadVersion(), latestTradeVersion);
+    await pool.query("update app_settings set value = $1::jsonb where key = 'setup_checklist_templates'",
+      [JSON.stringify({ versions: [{ shots: [shared.url] }] })]);
     const history = await pool.query("select reason,state from cam_journal_revisions");
     const nightlies = history.rows.filter(row => row.reason === "nightly");
     assert.equal(nightlies.length, 2);

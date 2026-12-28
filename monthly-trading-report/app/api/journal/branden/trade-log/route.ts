@@ -1,4 +1,4 @@
-import { privateJsonResponse } from "@/lib/private-json-response";
+import { privateJsonResponse, privateJsonTag, privateNotModified } from "@/lib/private-json-response";
 import { NextResponse } from "next/server";
 import { createApiTimer } from "@/lib/apiTiming";
 import { getSessionUser } from "@/lib/auth";
@@ -6,6 +6,7 @@ import {
   getBrandenColumnPreferences,
   getBrandenPortfolioSettings,
   getSetupChecklistTemplates,
+  getBrandenTradeLogReadVersion,
   listBrandenVisibleTrades
 } from "@/lib/store";
 
@@ -19,6 +20,13 @@ export async function GET(request: Request) {
   }
 
   try {
+    const version = await getBrandenTradeLogReadVersion();
+    const tag = version === null ? undefined : privateJsonTag(JSON.stringify(["branden-trade-log-v1", user, version]));
+    const unchanged = tag && privateNotModified(request, tag);
+    if (unchanged) {
+      logTiming(304, { databasePayloadSkipped: true });
+      return unchanged;
+    }
     const [trades, portfolioSettings, setupChecklists, preferences] = await Promise.all([
       listBrandenVisibleTrades(),
       getBrandenPortfolioSettings(),
@@ -40,7 +48,7 @@ export async function GET(request: Request) {
       portfolioMeta: portfolioSettings.portfolioMeta || {},
       setupChecklists,
       preferences
-    });
+    }, tag);
   } catch (error) {
     logTiming(500, { error: error instanceof Error ? error.message : "unknown" });
     return NextResponse.json(

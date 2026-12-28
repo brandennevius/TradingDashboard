@@ -1,8 +1,9 @@
+import { privateJsonResponse, privateJsonTag, privateNotModified } from "@/lib/private-json-response";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { getCamJournalState, saveCamJournalState } from "@/lib/store";
+import { getCamJournalReadVersion, getCamJournalState, saveCamJournalState } from "@/lib/store";
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getSessionUser();
 
   if (!user) {
@@ -10,8 +11,12 @@ export async function GET() {
   }
 
   try {
+    const version = await getCamJournalReadVersion();
+    const tag = version === null ? undefined : privateJsonTag(JSON.stringify(["cam-journal-v1", user, version]));
+    const unchanged = tag && privateNotModified(request, tag);
+    if (unchanged) return unchanged;
     const state = await getCamJournalState();
-    return NextResponse.json({ state, readOnly: user.id !== "cam", user });
+    return privateJsonResponse(request, { state, readOnly: user.id !== "cam", user }, tag);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not load Cam journal." },

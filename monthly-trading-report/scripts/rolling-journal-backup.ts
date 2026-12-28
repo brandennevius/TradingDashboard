@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
@@ -104,7 +104,7 @@ export async function runRollingJournalBackup(testPassphrase?: Buffer) {
       const start = new Date();
       const point = start.toISOString().replace(/[:.]/g, "-") + "-" + randomUUID();
       const dump = path.join(temp, "database.dump");
-      const db = new Client({ connectionString: database, ssl: localTest ? false : { rejectUnauthorized: true }, connectionTimeoutMillis: 8000 });
+      const db = new Client({ connectionString: database, application_name: "journal-backup-metadata", ssl: localTest ? false : { rejectUnauthorized: true }, connectionTimeoutMillis: 8000 });
       await db.connect();
       let images: ImageRecord[];
       try {
@@ -122,9 +122,13 @@ export async function runRollingJournalBackup(testPassphrase?: Buffer) {
         const pgDumpUrl = new URL(database);
         pgDumpUrl.search = localTest ? "sslmode=disable" :
           "sslmode=verify-full&sslrootcert=" + encodeURIComponent(env.NODE_EXTRA_CA_CERTS!);
+        pgDumpUrl.searchParams.set("application_name", "journal-backup-dump");
+        const dumpStartedAt = new Date().toISOString();
         await command(env.JOURNAL_BACKUP_PG_DUMP ?? "pg_dump", [
           "--no-password", "--format=custom", "--snapshot=" + snapshot, "--file=" + dump, pgDumpUrl.toString()
         ]);
+        console.log(JSON.stringify({ event: "journal-backup-dump", startedAt: dumpStartedAt,
+          finishedAt: new Date().toISOString(), compressedBytes: (await stat(dump)).size }));
         await db.query("commit");
       } finally {
         await db.end();
