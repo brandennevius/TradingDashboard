@@ -29,6 +29,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ excursion: unavailableTradeExcursion(trade, "No compatible market-data symbol is configured.", { asOf }) });
     }
     const marketData = await fetchTradeIntradayBars(instrument, trade.entryDate, asOf);
+    if (marketData.error) {
+      const providerStatus = /^Alpaca market-data request returned HTTP (\d{3})\.$/.exec(marketData.error)?.[1];
+      console.warn("Trade excursion market data unavailable", {
+        provider: marketData.provider,
+        upstreamStatus: providerStatus ? Number(providerStatus) : null
+      });
+    }
     const excursion = marketData.error
       ? unavailableTradeExcursion(trade, marketData.error, { provider: marketData.provider, interval: marketData.interval, asOf })
       : calculateTradeExcursion(trade, marketData.bars, {

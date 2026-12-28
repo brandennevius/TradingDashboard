@@ -27,6 +27,22 @@ async function openTrade(page: Page) {
   return page.locator(".trade-price-chart");
 }
 
+test("trade detail displays an excursion provider error and a failed API request", async ({ page }) => {
+  test.setTimeout(120_000);
+  const excursionRoute = "**/api/trades/*/excursion";
+  await page.route(excursionRoute, route => route.fulfill({ json: {
+    excursion: { status: "UNAVAILABLE", reason: "Alpaca market-data request returned HTTP 403." }
+  } }));
+  await openTrade(page);
+  const status = page.locator(".trade-excursion-strip").getByRole("status");
+  await expect(status).toHaveText("Excursion data unavailable. Alpaca market-data request returned HTTP 403.");
+
+  await page.unroute(excursionRoute);
+  await page.route(excursionRoute, route => route.fulfill({ status: 500, json: { error: "Database error" } }));
+  await page.reload();
+  await expect(status).toHaveText("Excursion data unavailable. The excursion request failed (HTTP 500).");
+});
+
 test("individual trade charts render hourly timestamps, switch intervals and maximize without errors", async ({ page }, testInfo) => {
   test.setTimeout(120_000); // The first trade page can require a cold Next.js compilation.
   const errors: string[] = [];
