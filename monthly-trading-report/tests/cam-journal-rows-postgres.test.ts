@@ -44,6 +44,10 @@ test("Cam migration preserves trade data and row saves preserve other trades and
     assert.equal(typeof rowVersion, "string");
     const copy = await pool.query("select reason, state from cam_journal_revisions");
     assert.deepEqual(copy.rows, [{ reason: "trade-row-migration", state: initial }]);
+    await assert.rejects(pool.query(
+      "update app_settings set value = $1::jsonb where key = 'cam_journal_state'",
+      [JSON.stringify(initial)]
+    ), { code: "23514", constraint: "cam_journal_requires_trade_rows" });
 
     const dashboard = await store.getCamDashboardState("2026-12-10", "2026-12-14", ["day"]);
     assert.deepEqual(dashboard?.state.trades, [

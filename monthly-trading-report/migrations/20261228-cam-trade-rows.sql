@@ -2,6 +2,8 @@
 -- A repeat execution leaves an already migrated journal untouched.
 begin;
 select pg_advisory_xact_lock(hashtext('cam-journal-revisions'));
+-- Fence off writes from a deployment that still saves the whole journal.
+lock table public.app_settings in access exclusive mode;
 
 create table if not exists public.cam_journal_trades (
   id text primary key,
@@ -49,4 +51,22 @@ begin
   where key = 'cam_journal_state';
 end
 $migration$;
+
+do $guard$
+begin
+  if exists (select 1 from public.app_settings where key = 'cam_journal_state' and value->>'tradeStorage' = 'rows-v1')
+     and not exists (
+       select 1 from pg_constraint
+       where conrelid = 'public.app_settings'::regclass and conname = 'cam_journal_requires_trade_rows'
+     ) then
+    alter table public.app_settings add constraint cam_journal_requires_trade_rows check (
+      key <> 'cam_journal_state' or (
+        (value->>'tradeStorage') is not distinct from 'rows-v1'
+        and jsonb_typeof(value->'rowVersion') is not distinct from 'string'
+        and not (value ? 'trades')
+      )
+    );
+  end if;
+end
+$guard$;
 commit;

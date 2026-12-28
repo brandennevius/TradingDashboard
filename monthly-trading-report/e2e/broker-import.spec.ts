@@ -16,7 +16,11 @@ async function savedState(request: APIRequestContext) {
 }
 async function openJournal(page: Page) {
   // A real GET response alone precedes boot/render completion; wait for the UI too.
-  const loaded = page.waitForResponse(response => response.url().endsWith("/api/cam-journal") && response.request().method() === "GET");
+  const loaded = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/cam-journal" && url.searchParams.get("view") === "dashboard"
+      && response.request().method() === "GET";
+  });
   await page.goto("/cam-journal/index.html");
   expect((await loaded).status()).toBe(200);
   await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
