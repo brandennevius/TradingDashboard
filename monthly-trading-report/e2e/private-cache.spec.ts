@@ -46,3 +46,26 @@ test("browser no-cache fetches keep complete JSON, see edits immediately and rec
   await page.request.post('/api/logout');
   expect((await read()).status).toBe(401);
 });
+
+test("Cam state revalidation stays private and invalidates after a save", async ({ request }) => {
+  const route = "/api/cam-journal";
+  expect((await request.get(route, { headers: { "If-None-Match": "*" } })).status()).toBe(401);
+  await request.post("/api/login", { data: { userId: "cam", password: process.env.E2E_PASSWORD } });
+  const first = await request.get(route);
+  expect(first.status()).toBe(200);
+  const tag = first.headers().etag;
+  expect(tag).toBeTruthy();
+  const repeated = await request.get(route, { headers: { "If-None-Match": tag } });
+  expect(repeated.status()).toBe(304);
+  expect(await repeated.body()).toHaveLength(0);
+  const state = (await first.json()).state;
+  const tags = { ...state.tags, secondary: [...(state.tags?.secondary || []), "cache-test"] };
+  try {
+    expect((await request.put(route, { data: { state: { ...state, tags } } })).status()).toBe(200);
+    const changed = await request.get(route, { headers: { "If-None-Match": tag } });
+    expect(changed.status()).toBe(200);
+    expect((await changed.json()).state.tags).toEqual(tags);
+  } finally {
+    await request.put(route, { data: { state } });
+  }
+});

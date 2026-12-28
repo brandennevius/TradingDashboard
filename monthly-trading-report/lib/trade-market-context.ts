@@ -2,14 +2,17 @@ import type { GaugePayload, GaugeState } from "./market-gauge";
 import type { TradeLogEntry } from "./types";
 
 export type MarketSnapshot = { session: string; version: string; recordedAt: string; source: "Archived" | "Reconstructed"; gauge: GaugePayload };
-export type MarketArchive = { sessions: string[]; snapshots: MarketSnapshot[]; refreshedAt: string | null };
+export type MarketSnapshotState = Omit<MarketSnapshot, "gauge"> & { gauge: Pick<GaugePayload, "overall_state"> };
+export type MarketArchive<Snapshot extends MarketSnapshotState = MarketSnapshot> = {
+  sessions: string[]; snapshots: Snapshot[]; refreshedAt: string | null;
+};
 export type MarketSummary = {
   entryState: GaugeState | "Unavailable"; endpointState: GaugeState | "Unavailable";
   entrySession: string | null; endpointSession: string | null; endpointLabel: "Current" | "At exit";
   transition: string; changedDuringTrade: boolean; missingSessions: number; historySessions: number;
 };
 export type MarketHistoryPoint = Pick<MarketSnapshot, "session" | "version" | "source"> & { state: GaugeState };
-export type TradeMarketContext = MarketSummary & { entry: MarketSnapshot | null; endpoint: MarketSnapshot | null; history: MarketHistoryPoint[]; refreshedAt: string | null };
+export type TradeMarketContext<Snapshot extends MarketSnapshotState = MarketSnapshot> = MarketSummary & { entry: Snapshot | null; endpoint: Snapshot | null; history: MarketHistoryPoint[]; refreshedAt: string | null };
 
 // Daily bars are eligible only after the close plus a 15-minute finalization window.
 // Waiting until 16:15 ET on half-days is conservative and avoids treating partial bars as final.
@@ -30,7 +33,7 @@ function executionCutoff(date: string, time: string) {
   return { date, inclusive: false };
 }
 
-export function buildTradeMarketContext(trade: Pick<TradeLogEntry, "entryDate" | "exitDate" | "openTime" | "closeTime" | "status">, archive: MarketArchive, now = new Date()): TradeMarketContext {
+export function buildTradeMarketContext<Snapshot extends MarketSnapshotState>(trade: Pick<TradeLogEntry, "entryDate" | "exitDate" | "openTime" | "closeTime" | "status">, archive: MarketArchive<Snapshot>, now = new Date()): TradeMarketContext<Snapshot> {
   const clock = marketClock(now);
   const sessions = [...new Set(archive.sessions)].sort().filter((d) => d < clock.date || (clock.finalized && d === clock.date));
   const entryCutoff = executionCutoff(trade.entryDate, trade.openTime);
@@ -59,7 +62,7 @@ export function buildTradeMarketContext(trade: Pick<TradeLogEntry, "entryDate" |
   };
 }
 
-export function summarizeMarketContext(context: TradeMarketContext): MarketSummary {
+export function summarizeMarketContext(context: TradeMarketContext<MarketSnapshotState>): MarketSummary {
   const { entry: _entry, endpoint: _endpoint, history: _history, refreshedAt: _refreshedAt, ...summary } = context;
   return summary;
 }

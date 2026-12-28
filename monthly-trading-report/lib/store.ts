@@ -2262,6 +2262,18 @@ async function migrateCamJournalEmbeddedScreenshots(state: Record<string, unknow
   }
 }
 
+/** A small database-side token for the current shared journal, never its revision history. */
+export async function getCamJournalReadVersion() {
+  const db = getPool();
+  if (!db) return null;
+  await ensureSettingsTable();
+  const result = await db.query(
+    "select concat(xmin::text, ':', updated_at::text) as version from app_settings where key = $1",
+    ["cam_journal_state"]
+  );
+  return String(result.rows[0]?.version || "empty");
+}
+
 export async function getCamJournalState() {
   const db = getPool();
 
@@ -2382,22 +2394,23 @@ export async function snapshotCamJournalState(reason = "nightly") {
   try {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtext('cam-journal-revisions'))");
-    const current = await client.query("select value from app_settings where key = $1", ["cam_journal_state"]);
-    if (!current.rows[0]?.value) {
-      await client.query("commit");
-      return { created: false };
-    }
-    // Retries within a UTC day should not create redundant nightly snapshots.
-    const inserted = await client.query(`insert into cam_journal_revisions (state, reason)
-      select $1::jsonb, $2 where $2 <> 'nightly' or not exists (
+    // Copy the state inside PostgreSQL. Only presence and insert status cross the pooler.
+    const result = await client.query(`with live as (
+      select value from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
+    ), inserted as (
+      insert into cam_journal_revisions (state, reason)
+      select value, $1 from live where $1 <> 'nightly' or not exists (
         select 1 from cam_journal_revisions where reason = 'nightly'
         and (created_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date
-      )`, [JSON.stringify(current.rows[0].value), reason]);
+      ) returning id
+    )
+    select exists(select 1 from live) as present, exists(select 1 from inserted) as created`, [reason]);
     await client.query("commit");
+    if (!result.rows[0].present) return { created: false };
     const measured = await db.query("select pg_database_size(current_database())::text as bytes");
     const databaseBytes = Number(measured.rows[0].bytes);
     if (databaseBytes > 400 * 1024 * 1024) console.warn("Database size threshold exceeded", { databaseBytes });
-    return { created: Boolean(inserted.rowCount), databaseBytes, overSizeThreshold: databaseBytes > 400 * 1024 * 1024 };
+    return { created: Boolean(result.rows[0].created), databaseBytes, overSizeThreshold: databaseBytes > 400 * 1024 * 1024 };
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -2433,28 +2446,27 @@ export async function saveCamJournalState(state: Record<string, unknown>) {
   try {
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtext('cam-journal-revisions'))");
-    const current = await client.query("select value from app_settings where key = $1 for update", ["cam_journal_state"]);
-    if (current.rows[0]?.value) {
-      const revision = await client.query<{ id: string }>(
-        "insert into cam_journal_revisions (state, reason) values ($1::jsonb, 'save') returning id",
-        [JSON.stringify(current.rows[0].value)]
-      );
-      // Serialize retention with the save under the live-state row lock.
+    const revision = await client.query<{ id: string }>(
+      `insert into cam_journal_revisions (state, reason)
+       select value, 'save' from app_settings where key = 'cam_journal_state' and value <> 'null'::jsonb
+       for update returning id`
+    );
+    if (revision.rows[0]) {
+      // Retain the latest pre-save copy under the journal's transaction lock.
       await client.query("delete from cam_journal_revisions where reason = 'save' and id <> $1", [
         revision.rows[0].id
       ]);
     }
-    const result = await client.query(
+    await client.query(
       `
       insert into app_settings (key, value)
       values ($1, $2::jsonb)
       on conflict (key) do update set value = excluded.value, updated_at = now()
-      returning value;
       `,
       ["cam_journal_state", JSON.stringify(normalized)]
     );
     await client.query("commit");
-    return result.rows[0]?.value || normalized;
+    return normalized;
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -2696,16 +2708,53 @@ export async function deleteReport(id: string, userId: string) {
   await db.query("delete from monthly_reports where id = $1 and user_id = $2", [id, userId]);
 }
 
-export async function listTrades() {
+type TradeReadScope = { userId: string; portfolioTag?: string; hidden?: boolean };
+
+const tradeReadScopeFilter = "user_id = $1 and ($2::text is null or portfolio_tag = $2) and ($3::boolean is null or hidden = $3)";
+const tradeReadScopeParams = (scope: TradeReadScope) => [scope.userId, scope.portfolioTag ?? null, scope.hidden ?? null];
+const tradeReadFingerprint = "md5(coalesce(string_agg(json_build_array(id, xmin::text, updated_at)::text, ',' order by id), ''))";
+
+export async function getTradeListReadVersion(scope?: TradeReadScope) {
+  const db = getPool();
+  if (!db) return null;
+  await ensureTradeTable();
+  const result = await db.query(
+    `select ${tradeReadFingerprint} as version from trade_logs${scope ? ` where ${tradeReadScopeFilter}` : ""}`,
+    scope && tradeReadScopeParams(scope)
+  );
+  return String(result.rows[0].version);
+}
+
+export async function listTrades(scope?: TradeReadScope) {
   const db = getPool();
 
   if (!db) {
-    return (await readLocalTrades()).sort(tradeLogOrder);
+    return (await readLocalTrades()).filter(trade => !scope || (
+      trade.userId === scope.userId
+      && (scope.portfolioTag === undefined || trade.portfolioTag === scope.portfolioTag)
+      && (scope.hidden === undefined || Boolean(trade.hidden) === scope.hidden)
+    )).sort(tradeLogOrder);
   }
 
   await ensureTradeTable();
-  const result = await db.query(`select ${tradeColumns} from trade_logs order by entry_date desc, open_time desc, created_at desc, id desc`);
+  const result = scope
+    ? await db.query(`select ${tradeColumns} from trade_logs where ${tradeReadScopeFilter}
+        order by entry_date desc, open_time desc, created_at desc, id desc`, tradeReadScopeParams(scope))
+    : await db.query(`select ${tradeColumns} from trade_logs order by entry_date desc, open_time desc, created_at desc, id desc`);
   return result.rows.map(rowToTrade);
+}
+
+export async function portfolioHasImportSource(userId: string, portfolioTag: string, source: string) {
+  const db = getPool();
+  if (!db) return (await readLocalTrades()).some(
+    trade => trade.userId === userId && trade.portfolioTag === portfolioTag && trade.importSource === source
+  );
+  await ensureTradeTable();
+  const result = await db.query(
+    `select exists(select 1 from trade_logs where user_id = $1 and portfolio_tag = $2 and import_source = $3) as present`,
+    [userId, portfolioTag, source]
+  );
+  return result.rows[0].present === true;
 }
 
 export async function getTradeForUser(id: string, userId: string) {
@@ -2737,6 +2786,45 @@ export async function saveCachedTradeExcursion(tradeId: string, userId: string, 
      on conflict (trade_id, user_id) do update set input_hash = excluded.input_hash, result = excluded.result, updated_at = now()`,
     [tradeId, userId, result.inputHash, JSON.stringify(result)]
   );
+}
+
+/**
+ * Row IDs and PostgreSQL row versions detect inserts, edits, restores, and
+ * deletes without returning any trade or settings JSON to the application.
+ * Read before the payload so concurrent updates cannot validate an older body.
+ */
+export async function getBrandenTradeLogReadVersion() {
+  const db = getPool();
+  if (!db) return null;
+  await Promise.all([ensureTradeTable(), ensureSettingsTable()]);
+  const result = await db.query(`
+    select
+      (select ${tradeReadFingerprint} from trade_logs where user_id = $1 and hidden = false) as trades,
+      (select md5(coalesce(string_agg(json_build_array(key, xmin::text, updated_at)::text, ',' order by key), ''))
+       from app_settings where key = any($2::text[])) as settings
+  `, ["branden", ["branden_portfolio_names", "setup_checklist_templates", "branden_column_preferences"]]);
+  return `${result.rows[0].trades}:${result.rows[0].settings}`;
+}
+
+type BrandenTradeContextRow = Pick<TradeLogEntry, "id" | "entryDate" | "exitDate" | "openTime" | "closeTime" | "status">;
+
+export async function listBrandenTradeContextRows(tradeId?: string): Promise<BrandenTradeContextRow[]> {
+  const db = getPool();
+  if (!db) {
+    return (await readLocalTrades())
+      .filter(trade => trade.userId === "branden" && !trade.hidden && (!tradeId || trade.id === tradeId))
+      .map(({ id, entryDate, exitDate, openTime, closeTime, status }) => ({ id, entryDate, exitDate, openTime, closeTime, status }));
+  }
+  await ensureTradeTable();
+  const result = await db.query(
+    `select id, entry_date, exit_date, open_time, close_time, status
+       from trade_logs where user_id = $1 and hidden = false${tradeId ? " and id = $2" : ""}`,
+    tradeId ? ["branden", tradeId] : ["branden"]
+  );
+  return result.rows.map(row => ({
+    id: String(row.id), entryDate: String(row.entry_date || ""), exitDate: String(row.exit_date || ""),
+    openTime: String(row.open_time || ""), closeTime: String(row.close_time || ""), status: row.status as TradeStatus
+  }));
 }
 
 export async function listBrandenVisibleTrades() {
@@ -3086,24 +3174,6 @@ export async function listBrandenBenchmarkTrades() {
     ["branden"]
   );
   return result.rows.map(rowToBenchmarkTrade);
-}
-
-export async function listCfStatementTrades(userId: string, portfolioTag: string) {
-  const db = getPool();
-
-  if (!db) {
-    const trades = await readLocalTrades();
-    return trades.filter(
-      (trade) => trade.userId === userId && trade.portfolioTag === portfolioTag && trade.importSource === "cf-statement-pdf"
-    );
-  }
-
-  await ensureTradeTable();
-  const result = await db.query(
-    `select ${tradeColumns} from trade_logs where user_id = $1 and portfolio_tag = $2 and import_source = 'cf-statement-pdf' order by entry_date asc, open_time asc, created_at asc`,
-    [userId, portfolioTag]
-  );
-  return result.rows.map(rowToTrade);
 }
 
 function materializeCfStatementTrades(trades: CfStatementReplacementTrade[], portfolioTag: string, now: string, source = "cf-statement-pdf") {

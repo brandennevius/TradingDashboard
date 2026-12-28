@@ -1,7 +1,7 @@
-import { privateJsonResponse } from "@/lib/private-json-response";
+import { privateJsonResponse, privateJsonTag, privateNotModified } from "@/lib/private-json-response";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { listTrades, upsertTrade } from "@/lib/store";
+import { getTradeListReadVersion, listTrades, upsertTrade } from "@/lib/store";
 import { normalizeTradeReviewSections } from "@/lib/trade-review";
 import type { TradeChecklistItem, TradeExecution, TradeLogInput, TradeSide, TradeStatus } from "@/lib/types";
 
@@ -97,8 +97,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    const trades = await listTrades();
-    return privateJsonResponse(request, { trades });
+    const hiddenOnly = new URL(request.url).searchParams.get("hidden") === "true";
+    const scope = hiddenOnly ? { userId: user.journalOwnerId || user.id, hidden: true } : undefined;
+    const version = await getTradeListReadVersion(scope);
+    const tag = version === null ? undefined : privateJsonTag(JSON.stringify(["trade-list-v1", user, scope, version]));
+    const unchanged = tag && privateNotModified(request, tag);
+    if (unchanged) return unchanged;
+    return privateJsonResponse(request, { trades: await listTrades(scope) }, tag);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not load trades." },

@@ -9,7 +9,7 @@ import { cfImportTradesEquivalent, mergeCfExecutionHistory, replaceActiveWorking
 import { applyManualFieldsToCfStatementTrade } from "@/lib/cf-import-reconciliation";
 import { MERGED_TRADE_SOURCE } from "@/lib/trade-merge";
 import {
-  listCfStatementTrades,
+  portfolioHasImportSource,
   listTrades,
   replaceCfStatementImport,
 } from "@/lib/store";
@@ -59,8 +59,8 @@ export async function POST(request: Request) {
   }
   if (!/\.pdf$/i.test(file.name)) return NextResponse.json({ error: "Choose a CF PDF or IBKR Flex XML file." }, { status: 400 });
   // A CF upload must never overwrite an IBKR portfolio's accounting snapshot.
-  const portfolioTrades = (await listTrades()).filter(t => t.userId === user.id && t.portfolioTag === portfolioTag);
-  if ((await getBrandenPortfolioSettings()).portfolioMeta?.[portfolioTag]?.equitySource === "IBKR Flex" || portfolioTrades.some(t => t.importSource === "ibkr-flex-xml")) return NextResponse.json({ error: "Choose a separate portfolio for CF statements." }, { status: 400 });
+  if ((await getBrandenPortfolioSettings()).portfolioMeta?.[portfolioTag]?.equitySource === "IBKR Flex" ||
+    await portfolioHasImportSource(user.id, portfolioTag, "ibkr-flex-xml")) return NextResponse.json({ error: "Choose a separate portfolio for CF statements." }, { status: 400 });
   try {
     const PDFParser = (await import("pdf2json")).default;
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -93,13 +93,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const [existingCfTrades, allExistingTrades] = await Promise.all([
-      listCfStatementTrades(user.id, portfolioTag),
-      listTrades()
-    ]);
-    const existingPortfolioTrades = allExistingTrades.filter(
-      (trade) => trade.userId === user.id && trade.portfolioTag === portfolioTag
-    );
+    const existingPortfolioTrades = await listTrades({ userId: user.id, portfolioTag });
+    const existingCfTrades = existingPortfolioTrades
+      .filter(trade => trade.importSource === "cf-statement-pdf")
+      .sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.openTime.localeCompare(b.openTime) || a.createdAt.localeCompare(b.createdAt));
     const existingKeys = new Set(existingCfTrades.map((trade) => trade.importRowKey));
     const existingExecutionHistory = existingCfTrades.flatMap(executionHistoryFromTrade);
     const statementExecutionHistory = statementTrades.flatMap(executionHistoryFromTrade);
