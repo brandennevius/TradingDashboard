@@ -8420,7 +8420,7 @@ body:has(.journal-hub-shell) { background: #f5f5ef; }
 .journal-hub-shell .topbar h1 { font-size: 22px; letter-spacing: -.7px; margin: 0; }
 .journal-hub-shell .topbar .eyebrow { font-size: 9px; margin: 0 0 6px; }
 .journal-hub-shell .top-actions { font-size: 12px; }
-.journal-hub-shell .app-tabs { background: transparent; border: 0; padding: 0; box-shadow: none; gap: 8px; }
+.journal-hub-shell .app-tabs { background: transparent; border: 0; padding: 0; box-shadow: none; gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .journal-hub-shell .app-tabs button { font-size: 12px; padding: 10px 18px; border-radius: 7px; }
 .journal-hub-shell .app-tabs button.active { background: #263c31; color: #fff; }
 .journal-hub-heading { padding: 38px 0 32px; }
@@ -8469,7 +8469,7 @@ body:has(.journal-hub-shell) { background: #f5f5ef; }
  .journal-hub-shell .top-actions { gap: 6px; }
  .journal-hub-shell .top-actions span { padding: 7px; }
  .journal-hub-shell .top-actions button { padding: 7px; }
- .journal-hub-shell .app-tabs { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 2px; }
+ .journal-hub-shell .app-tabs { width: 100%; gap: 2px; }
  .journal-hub-shell .app-tabs button { font-size: 10px; padding: 10px 4px; }
  .journal-studio-topline { padding: 20px 18px 0; }
  .journal-studio-copy { padding: 22px 18px; }

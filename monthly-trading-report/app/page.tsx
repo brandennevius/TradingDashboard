@@ -82,7 +82,7 @@ type FormState = {
 } & Record<NumericFormKey, number | string>;
 type TraderFilter = "both" | "branden" | "cam";
 type TradeLogOwner = "branden" | "cam";
-type ActiveTab = "entry" | "dashboard" | "manage" | "trades";
+type ActiveTab = "entry" | "dashboard" | "manage" | "trades" | "goals";
 type TradeView = "table" | "calendar";
 type BrandenJournalSection =
   | "dashboard"
@@ -4696,6 +4696,14 @@ export default function Home() {
             >
               Trade Logging
             </button>
+            <button
+              type="button"
+              className={activeTab === "goals" ? "active" : ""}
+              aria-current={activeTab === "goals" ? "true" : undefined}
+              onClick={() => setActiveTab("goals")}
+            >
+              Goals
+            </button>
           </nav>
         </>
       ) : null}
@@ -4703,7 +4711,7 @@ export default function Home() {
       {reportsError ? <div className="app-alert">{reportsError}</div> : null}
       {tradesError ? <div className="app-alert">{tradesError}</div> : null}
 
-      {!isBrandenJournalMode && activeTab !== "trades" ? (
+      {!isBrandenJournalMode && activeTab !== "trades" && activeTab !== "goals" ? (
         <div className="report-page-intro">
           <div>
             <p className="eyebrow">{activeTab === "entry" ? "THE MONTHLY CHECK-IN" : activeTab === "dashboard" ? "PERFORMANCE, IN PERSPECTIVE" : "YOUR TRACK RECORD"}</p>
@@ -5230,6 +5238,10 @@ export default function Home() {
               it in the data-entry tab and replaces that month&apos;s prior entry when saved.
             </p>
           ) : null}
+        </section>
+      ) : activeTab === "goals" ? (
+        <section className="report-page-intro" aria-labelledby="goals-heading">
+          <h2 id="goals-heading">Goals</h2>
         </section>
       ) : selectedTrade ? (
         <section
