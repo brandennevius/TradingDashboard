@@ -133,6 +133,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const visibleGoals = goals.filter((goal) => owner === "all" || goal.data.owner === owner);
   const editingIdea = ideas.find((idea) => idea.id === ideaEdit);
   const editingGoal = goals.find((goal) => goal.id === goalEdit);
+  const isGoalEditorOpen = view === "Goals" && goalEdit !== null;
   const sourceIdea = ideas.find((idea) => idea.id === (editingGoal?.parentId ?? sourceId));
   const progressGoal = visibleGoals.find((goal) => goal.id === progressGoalId) ?? visibleGoals[0];
   const reviewQuarter = `${year}-Q${quarter}`;
@@ -174,8 +175,8 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
         </header>
         <div className="goals-section-heading">
           <h3>{view}</h3>
-          {loaded && view !== "Brainstorm" && (
-            <label>Trader
+          {loaded && view !== "Brainstorm" && !isGoalEditorOpen && (
+            <label>Filter by trader
               <select value={owner} onChange={(event) => setOwner(event.target.value)}>
                 <option value="all">Both traders</option>
                 <option value="branden">Branden</option>
@@ -228,42 +229,45 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
           </div>
         )}
 
-        {loaded && view === "Goals" && (
+        {loaded && isGoalEditorOpen && (
+          <Editor key={editingGoal ? `${editingGoal.id}-${editingGoal.revision}` : sourceId} title={editingGoal ? "Edit goal" : "Define a goal"} onCancel={() => setGoalEdit(null)}
+            onSave={async (fields) => {
+              const assignedTrader = fieldValue(fields, "owner") as GoalTrader;
+              await save({
+                kind: "goal", id: editingGoal?.id, revision: editingGoal?.revision, parentId: sourceIdea?.id,
+                data: {
+                  title: fieldValue(fields, "title"), description: fieldValue(fields, "description"), measure: fieldValue(fields, "measure"),
+                  habits: fieldValue(fields, "habits"),
+                  owner: assignedTrader, due: fieldValue(fields, "due"),
+                  milestones: quarterNumbers.map((number) => fieldValue(fields, `milestone${number}`))
+                }
+              }, "Goal saved.");
+              setOwner((current) => current === assignedTrader ? current : "all");
+              setGoalEdit(null);
+            }}>
+            {sourceIdea && <p className="goals-meta">From brainstorm · {sourceIdea.data.title}</p>}
+            <Field name="title" label="Goal name" required value={editingGoal?.data.title ?? sourceIdea?.data.title} />
+            <Field name="description" label="Description" multiline required value={editingGoal?.data.description ?? sourceIdea?.data.notes} />
+            <Field name="measure" label="How will you know it’s met?" multiline required value={editingGoal?.data.measure} placeholder="A metric and target, or evidence that the work is complete" />
+            <Field name="habits" label="Habits and actions" multiline value={editingGoal?.data.habits} placeholder="What will you do, and how often? E.g. Record the entry trigger, stop, and risk before every order." />
+            <div className="goals-pair">
+              <label>Assigned trader
+                <select name="owner" defaultValue={editingGoal?.data.owner ?? trader}>
+                  <option value="branden">Branden</option><option value="cam">Cam</option>
+                </select>
+              </label>
+              <label>Target date<input name="due" type="date" required defaultValue={editingGoal?.data.due ?? "2027-12-31"} /></label>
+            </div>
+            <p className="goals-meta">Quarterly milestones for the target date’s calendar year</p>
+            <div className="goals-pair">
+              {quarterNumbers.map((number) => <Field key={number} name={`milestone${number}`} label={`Q${number} milestone`} multiline value={editingGoal?.data.milestones[number - 1]} />)}
+            </div>
+          </Editor>
+        )}
+
+        {loaded && view === "Goals" && !isGoalEditorOpen && (
           <div className="goals-stack">
-            {goalEdit === null && <div><button type="button" onClick={() => openGoal("")}>New goal</button></div>}
-            {goalEdit !== null && (
-              <Editor key={editingGoal ? `${editingGoal.id}-${editingGoal.revision}` : sourceId} title={editingGoal ? "Edit goal" : "Define a goal"} onCancel={() => setGoalEdit(null)}
-                onSave={async (fields) => {
-                  await save({
-                    kind: "goal", id: editingGoal?.id, revision: editingGoal?.revision, parentId: sourceIdea?.id,
-                    data: {
-                      title: fieldValue(fields, "title"), description: fieldValue(fields, "description"), measure: fieldValue(fields, "measure"),
-                      habits: fieldValue(fields, "habits"),
-                      owner: fieldValue(fields, "owner") as GoalTrader, due: fieldValue(fields, "due"),
-                      milestones: quarterNumbers.map((number) => fieldValue(fields, `milestone${number}`))
-                    }
-                  }, "Goal saved.");
-                  setGoalEdit(null);
-                }}>
-                {sourceIdea && <p className="goals-meta">From brainstorm · {sourceIdea.data.title}</p>}
-                <Field name="title" label="Goal name" required value={editingGoal?.data.title ?? sourceIdea?.data.title} />
-                <Field name="description" label="Description" multiline required value={editingGoal?.data.description ?? sourceIdea?.data.notes} />
-                <Field name="measure" label="How will you know it’s met?" multiline required value={editingGoal?.data.measure} placeholder="A metric and target, or evidence that the work is complete" />
-                <Field name="habits" label="Habits and actions" multiline value={editingGoal?.data.habits} placeholder="What will you do, and how often? E.g. Record the entry trigger, stop, and risk before every order." />
-                <div className="goals-pair">
-                  <label>Assigned trader
-                    <select name="owner" defaultValue={editingGoal?.data.owner ?? trader}>
-                      <option value="branden">Branden</option><option value="cam">Cam</option>
-                    </select>
-                  </label>
-                  <label>Target date<input name="due" type="date" required defaultValue={editingGoal?.data.due ?? "2027-12-31"} /></label>
-                </div>
-                <p className="goals-meta">Quarterly milestones for the target date’s calendar year</p>
-                <div className="goals-pair">
-                  {quarterNumbers.map((number) => <Field key={number} name={`milestone${number}`} label={`Q${number} milestone`} multiline value={editingGoal?.data.milestones[number - 1]} />)}
-                </div>
-              </Editor>
-            )}
+            <div><button type="button" onClick={() => openGoal("")}>New goal</button></div>
             {visibleGoals.length === 0 && <p className="goals-card">No goals for this trader selection. Create one here or start from a brainstorm.</p>}
             {visibleGoals.map((goal) => {
               const source = ideas.find((idea) => idea.id === goal.parentId);
