@@ -1,0 +1,42 @@
+export const goalTraders = { branden: "Branden", cam: "Cam" } as const;
+export type GoalTrader = keyof typeof goalTraders;
+
+export function isGoalTrader(id: unknown): id is GoalTrader {
+  return id === "branden" || id === "cam";
+}
+
+export const quarterNumbers = [1, 2, 3, 4] as const;
+export const goalScores = [
+  "No progress",
+  "Started",
+  "Partially met",
+  "Nearly met",
+  "Met"
+] as const;
+
+export type Idea = { title: string; notes: string };
+export type Goal = {
+  title: string;
+  description: string;
+  measure: string;
+  owner: GoalTrader;
+  due: string;
+  milestones: string[];
+};
+export type Progress = { date: string; result: string; notes: string; nextStep: string };
+export type Review = { quarter: string; score: number; evidence: string; nextFocus: string };
+
+type EntryData =
+  | { kind: "idea"; data: Idea }
+  | { kind: "goal"; data: Goal }
+  | { kind: "progress"; data: Progress }
+  | { kind: "review"; data: Review };
+
+export type GoalEntry = EntryData & {
+  id: string;
+  parentId: string | null;
+  author: GoalTrader;
+  createdAt: string;
+  revision: number;
+};
+export type SavedGoal = Extract<GoalEntry, { kind: "goal" }>;

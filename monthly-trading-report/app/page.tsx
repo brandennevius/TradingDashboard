@@ -47,6 +47,8 @@ import type {
 import { displayTradeReturnPercent, tradeReturnLabel } from "@/lib/trade-return";
 import type { TradeExcursionResult } from "@/lib/trade-excursion";
 import { emptyTradeReviewSections, tradeNeedsReview, resolvedTradeReviewSections } from "@/lib/trade-review";
+import GoalsWorkspace from "./components/GoalsWorkspace";
+import { isGoalTrader } from "@/lib/goals";
 import BrandenNavIcon from "./components/BrandenNavIcon";
 import BrandenSidebar from "./components/BrandenSidebar";
 
@@ -5240,9 +5242,14 @@ export default function Home() {
           ) : null}
         </section>
       ) : activeTab === "goals" ? (
-        <section className="report-page-intro" aria-labelledby="goals-heading">
-          <h2 id="goals-heading">Goals</h2>
-        </section>
+        isGoalTrader(user.id) && !user.readOnly ? <GoalsWorkspace trader={user.id} /> : (
+          <section className="report-page-intro">
+            <div>
+              <h2>Goals</h2>
+              <p>This workspace is shared by Branden and Cam.</p>
+            </div>
+          </section>
+        )
       ) : selectedTrade ? (
         <section
           className={
