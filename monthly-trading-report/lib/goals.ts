@@ -19,6 +19,7 @@ export type Goal = {
   title: string;
   description: string;
   measure: string;
+  habits?: string;
   owner: GoalTrader;
   due: string;
   milestones: string[];

@@ -44,6 +44,7 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
         title: field(fields.title, "Goal name", 160),
         description: field(fields.description, "Description", 8000),
         measure: field(fields.measure, "Success criteria", 2000),
+        habits: field(fields.habits, "Habits and actions", 2000, false),
         owner: fields.owner,
         due: dateField(fields.due),
         milestones: Array.from(fields.milestones, (value) => field(value, "Milestone", 2000, false))

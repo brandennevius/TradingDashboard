@@ -238,6 +238,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                     kind: "goal", id: editingGoal?.id, revision: editingGoal?.revision, parentId: sourceIdea?.id,
                     data: {
                       title: fieldValue(fields, "title"), description: fieldValue(fields, "description"), measure: fieldValue(fields, "measure"),
+                      habits: fieldValue(fields, "habits"),
                       owner: fieldValue(fields, "owner") as GoalTrader, due: fieldValue(fields, "due"),
                       milestones: quarterNumbers.map((number) => fieldValue(fields, `milestone${number}`))
                     }
@@ -248,6 +249,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                 <Field name="title" label="Goal name" required value={editingGoal?.data.title ?? sourceIdea?.data.title} />
                 <Field name="description" label="Description" multiline required value={editingGoal?.data.description ?? sourceIdea?.data.notes} />
                 <Field name="measure" label="How will you know it’s met?" multiline required value={editingGoal?.data.measure} placeholder="A metric and target, or evidence that the work is complete" />
+                <Field name="habits" label="Habits and actions" multiline value={editingGoal?.data.habits} placeholder="What will you do, and how often? E.g. Record the entry trigger, stop, and risk before every order." />
                 <div className="goals-pair">
                   <label>Assigned trader
                     <select name="owner" defaultValue={editingGoal?.data.owner ?? trader}>
@@ -273,6 +275,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <p className="goals-meta">{goalTraders[goal.data.owner]} · Due {goal.data.due}</p>
                   <p className="goals-text">{goal.data.description}</p>
                   <p className="goals-text"><strong>Success criteria</strong> · {goal.data.measure}</p>
+                  {goal.data.habits && <p className="goals-text"><strong>Habits and actions</strong> · {goal.data.habits}</p>}
                   {source && <p className="goals-meta">From brainstorm · {source.data.title}</p>}
                   <dl className="goals-milestones">
                     {quarterNumbers.map((number) => (
@@ -302,6 +305,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                 </select>
               </label>
               <p className="goals-text"><strong>Success criteria</strong> · {progressGoal.data.measure}</p>
+              {progressGoal.data.habits && <p className="goals-text"><strong>Habits and actions</strong> · {progressGoal.data.habits}</p>}
               <div className="goals-columns">
                 <Editor key={`${progressGoal.id}-${progressVersion}`} title="Log a progress update" onSave={async (fields) => {
                   await save({
