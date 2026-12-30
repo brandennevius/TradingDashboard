@@ -149,6 +149,12 @@ export default function BrandenSidebar({ activeHref, accountActions = [] }: Bran
         </button>
       </div>
       <nav className="branden-sidebar-nav" aria-label="Branden journal navigation">
+        <div className="branden-sidebar-group-items">
+          <Link href="/" aria-label="Main Dashboard" title="Main Dashboard">
+            <span className="branden-sidebar-icon" aria-hidden="true"><BrandenNavIcon name="home" /></span>
+            <span className="branden-sidebar-button-text">Main Dashboard</span>
+          </Link>
+        </div>
         {brandenSidebarGroups.map((group) => {
           const items: BrandenSidebarItem[] = group.title === "Account"
             ? [...group.items, ...accountActions.map((action) => ({ action, label: action.label, icon: action.icon }))]

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
 type BrandenNavIconName =
-  | "dashboard" | "review" | "calendar" | "positions" | "journal"
+  | "home" | "dashboard" | "review" | "calendar" | "positions" | "journal"
   | "gauge" | "benchmark" | "sizing" | "setup" | "portfolio" | "settings" | "import";
 
 const icons: Record<BrandenNavIconName, ReactNode> = {
+  home: <path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9" />,
   dashboard: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="4" rx="1.5" /><rect x="14" y="11" width="7" height="10" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /></>,
   review: <><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="m8 14 2.5 2.5L16 11" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 11h18m-14 4h2m4 0h2m-8 3h2" /></>,
