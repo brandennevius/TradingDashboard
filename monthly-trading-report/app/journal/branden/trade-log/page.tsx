@@ -650,7 +650,6 @@ export default function BrandenTradeLogPage() {
     const ordered = [...settled].sort((a, b) => (a.exitDate || a.entryDate).localeCompare(b.exitDate || b.entryDate));
     const grossWin = wins.reduce((total, trade) => total + trade.pnl, 0);
     const grossLoss = Math.abs(losses.reduce((total, trade) => total + trade.pnl, 0));
-    const swingTrades = settled.filter((trade) => trade.daysInTrade > 0);
     const decisionTrades = wins.length + losses.length;
 
     return {
@@ -663,7 +662,8 @@ export default function BrandenTradeLogPage() {
       totalTrades: filteredTrades.length,
       totalR: settled.reduce((total, trade) => total + trade.rMultiple, 0),
       avgTradeLength: avg(settled.map((trade) => trade.daysInTrade)),
-      avgSwingLength: avg(swingTrades.map((trade) => trade.daysInTrade)),
+      avgWinnerLength: wins.length ? avg(wins.map((trade) => trade.daysInTrade)) : null,
+      avgLoserLength: losses.length ? avg(losses.map((trade) => trade.daysInTrade)) : null,
       longestWinStreak: longestStreak(ordered, "WIN"),
       longestLossStreak: longestStreak(ordered, "LOSS"),
       avgWin: avg(wins.map((trade) => trade.pnl)),
@@ -1332,7 +1332,8 @@ export default function BrandenTradeLogPage() {
                 <div><span>Total Trades</span><strong>{summary.totalTrades}</strong></div>
                 <div><span>Total R Multiple</span><strong>{summary.totalR.toFixed(2)}R</strong></div>
                 <div><span>Avg Trade Len.</span><strong>{summary.avgTradeLength.toFixed(1)}</strong></div>
-                <div><span>Avg Swing Len.</span><strong>{summary.avgSwingLength.toFixed(1)}</strong></div>
+                <div><span>Avg Winner Len.</span><strong>{summary.avgWinnerLength?.toFixed(1) ?? "—"}</strong></div>
+                <div><span>Avg Loser Len.</span><strong>{summary.avgLoserLength?.toFixed(1) ?? "—"}</strong></div>
                 <div><span>Longest Winning Streak</span><strong>{summary.longestWinStreak}</strong></div>
                 <div><span>Longest Losing Streak</span><strong>{summary.longestLossStreak}</strong></div>
                 <div><span>Average Win</span><strong>{money(summary.avgWin)}</strong></div>
