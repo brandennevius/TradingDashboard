@@ -79,6 +79,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const [notice, setNotice] = useState("");
   const [ideaEdit, setIdeaEdit] = useState("");
   const [ideaFormVersion, setIdeaFormVersion] = useState(0);
+  const [ideaTraderFilter, setIdeaTraderFilter] = useState("all");
   const [goalEdit, setGoalEdit] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState("");
   const [owner, setOwner] = useState("all");
@@ -129,6 +130,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   }
 
   const ideas = entries.filter((entry) => entry.kind === "idea");
+  const visibleIdeas = ideas.filter((idea) => ideaTraderFilter === "all" || (idea.data.owner ?? idea.author) === ideaTraderFilter);
   const goals = entries.filter((entry) => entry.kind === "goal");
   const visibleGoals = goals.filter((goal) => owner === "all" || goal.data.owner === owner);
   const editingIdea = ideas.find((idea) => idea.id === ideaEdit);
@@ -198,13 +200,15 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
             <Editor key={editingIdea ? `${editingIdea.id}-${editingIdea.revision}` : ideaFormVersion} title={editingIdea ? "Edit idea" : "Capture an idea"}
               onCancel={editingIdea ? () => setIdeaEdit("") : undefined}
               onSave={async (fields) => {
+                const ideaTrader = fieldValue(fields, "owner") as GoalTrader;
                 await save({
                   kind: "idea", id: editingIdea?.id, revision: editingIdea?.revision,
                   data: {
                     title: fieldValue(fields, "title"), notes: fieldValue(fields, "notes"),
-                    owner: fieldValue(fields, "owner") as GoalTrader
+                    owner: ideaTrader
                   }
                 }, "Idea saved.");
+                setIdeaTraderFilter((current) => current === ideaTrader ? current : "all");
                 setIdeaEdit("");
                 setIdeaFormVersion((version) => version + 1);
               }}>
@@ -217,25 +221,36 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
               <Field name="notes" label="Brainstorm notes" value={editingIdea?.data.notes} placeholder="What prompted it? What could success look like?" multiline />
             </Editor>
             <div className="goals-stack">
-              {ideas.length === 0 && <p className="goals-card">Saved ideas from both traders will appear here.</p>}
-              {ideas.map((idea) => {
+              <label className="goals-idea-filter">Filter by trader
+                <select value={ideaTraderFilter} onChange={(event) => setIdeaTraderFilter(event.target.value)}>
+                  <option value="all">Both traders</option>
+                  {Object.entries(goalTraders).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              {visibleIdeas.length === 0 && <p className="goals-card">{ideas.length ? "No saved ideas for this trader." : "Saved ideas from both traders will appear here."}</p>}
+              {visibleIdeas.map((idea) => {
                 const linked = goals.filter((goal) => goal.parentId === idea.id);
                 const ideaTrader = idea.data.owner ?? idea.author;
                 return (
-                  <article className="goals-card" key={idea.id}>
-                    <h4>{idea.data.title}</h4>
-                    <p className="goals-meta">
-                      For {goalTraders[ideaTrader]}
-                      {ideaTrader !== idea.author && ` · Captured by ${goalTraders[idea.author]}`}
-                      {" · "}{idea.createdAt.slice(0, 10)}
-                    </p>
-                    {idea.data.notes && <p className="goals-text">{idea.data.notes}</p>}
-                    {linked.length > 0 && <p className="goals-meta">Linked goals · {linked.map((goal) => goal.data.title).join(", ")}</p>}
-                    <div className="goals-actions">
-                      <button className="ghost-button" type="button" onClick={() => setIdeaEdit(idea.id)}>Edit idea</button>
-                      <button className="ghost-button" type="button" onClick={() => { openGoal("", idea.id); show("Goals"); }}>Create goal</button>
+                  <details className="goals-card goals-idea" key={idea.id}>
+                    <summary>
+                      <span className="goals-idea-title">{idea.data.title}</span>
+                      <span className="goals-meta">{goalTraders[ideaTrader]}</span>
+                      <span className="goals-idea-caret" aria-hidden="true" />
+                    </summary>
+                    <div className="goals-idea-body goals-stack">
+                      <p className="goals-meta">
+                        {ideaTrader !== idea.author && `Captured by ${goalTraders[idea.author]} · `}
+                        {idea.createdAt.slice(0, 10)}
+                      </p>
+                      {idea.data.notes && <p className="goals-text">{idea.data.notes}</p>}
+                      {linked.length > 0 && <p className="goals-meta">Linked goals · {linked.map((goal) => goal.data.title).join(", ")}</p>}
+                      <div className="goals-actions">
+                        <button className="ghost-button" type="button" onClick={() => setIdeaEdit(idea.id)}>Edit idea</button>
+                        <button className="ghost-button" type="button" onClick={() => { openGoal("", idea.id); show("Goals"); }}>Create goal</button>
+                      </div>
                     </div>
-                  </article>
+                  </details>
                 );
               })}
             </div>

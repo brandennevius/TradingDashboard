@@ -92,6 +92,39 @@
   background: #fdfdf8;
 }
 
+.goals-idea-filter { justify-self: end; }
+
+.goals-card.goals-idea {
+  --idea-padding: clamp(15px, 2vw, 24px);
+  display: block;
+  padding: 0;
+}
+
+.goals-idea > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 10px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px var(--idea-padding);
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+}
+
+.goals-idea > summary::-webkit-details-marker { display: none; }
+.goals-idea > summary:hover { background: #eef2e8; }
+.goals-idea-title { font-weight: 700; overflow-wrap: anywhere; }
+.goals-idea-caret {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.goals-idea[open] .goals-idea-caret { transform: rotate(45deg); }
+.goals-idea-body { padding: 0 var(--idea-padding) var(--idea-padding); }
+
 .goals-card fieldset { padding: 0; margin: 0; border: 0; }
 .goals-workspace label { min-width: 0; }
 .goals-workspace :is(input, select, textarea) { width: 100%; }
