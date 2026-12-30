@@ -200,22 +200,35 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
               onSave={async (fields) => {
                 await save({
                   kind: "idea", id: editingIdea?.id, revision: editingIdea?.revision,
-                  data: { title: fieldValue(fields, "title"), notes: fieldValue(fields, "notes") }
+                  data: {
+                    title: fieldValue(fields, "title"), notes: fieldValue(fields, "notes"),
+                    owner: fieldValue(fields, "owner") as GoalTrader
+                  }
                 }, "Idea saved.");
                 setIdeaEdit("");
                 setIdeaFormVersion((version) => version + 1);
               }}>
               <Field name="title" label="Idea" value={editingIdea?.data.title} placeholder="What would you like to improve?" required />
+              <label>Trader
+                <select name="owner" defaultValue={editingIdea?.data.owner ?? editingIdea?.author ?? trader}>
+                  {Object.entries(goalTraders).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
               <Field name="notes" label="Brainstorm notes" value={editingIdea?.data.notes} placeholder="What prompted it? What could success look like?" multiline />
             </Editor>
             <div className="goals-stack">
               {ideas.length === 0 && <p className="goals-card">Saved ideas from both traders will appear here.</p>}
               {ideas.map((idea) => {
                 const linked = goals.filter((goal) => goal.parentId === idea.id);
+                const ideaTrader = idea.data.owner ?? idea.author;
                 return (
                   <article className="goals-card" key={idea.id}>
                     <h4>{idea.data.title}</h4>
-                    <p className="goals-meta">{goalTraders[idea.author]} · {idea.createdAt.slice(0, 10)}</p>
+                    <p className="goals-meta">
+                      For {goalTraders[ideaTrader]}
+                      {ideaTrader !== idea.author && ` · Captured by ${goalTraders[idea.author]}`}
+                      {" · "}{idea.createdAt.slice(0, 10)}
+                    </p>
                     {idea.data.notes && <p className="goals-text">{idea.data.notes}</p>}
                     {linked.length > 0 && <p className="goals-meta">Linked goals · {linked.map((goal) => goal.data.title).join(", ")}</p>}
                     <div className="goals-actions">
@@ -252,7 +265,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
             <Field name="habits" label="Habits and actions" multiline value={editingGoal?.data.habits} placeholder="What will you do, and how often? E.g. Record the entry trigger, stop, and risk before every order." />
             <div className="goals-pair">
               <label>Assigned trader
-                <select name="owner" defaultValue={editingGoal?.data.owner ?? trader}>
+                <select name="owner" defaultValue={editingGoal?.data.owner ?? sourceIdea?.data.owner ?? sourceIdea?.author ?? trader}>
                   <option value="branden">Branden</option><option value="cam">Cam</option>
                 </select>
               </label>

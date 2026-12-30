@@ -14,7 +14,7 @@ export const goalScores = [
   "Met"
 ] as const;
 
-export type Idea = { title: string; notes: string };
+export type Idea = { title: string; notes: string; owner?: GoalTrader };
 export type Goal = {
   title: string;
   description: string;

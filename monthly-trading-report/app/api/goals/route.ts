@@ -35,8 +35,11 @@ function dateField(value: unknown) {
 function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
   const fields = record(value);
   switch (kind) {
-    case "idea":
-      return { title: field(fields.title, "Idea", 160), notes: field(fields.notes, "Notes", 8000, false) };
+    case "idea": {
+      const owner = fields.owner;
+      if (owner !== undefined && !isGoalTrader(owner)) throw new Error("Choose a trader for this idea.");
+      return { title: field(fields.title, "Idea", 160), notes: field(fields.notes, "Notes", 8000, false), owner };
+    }
     case "goal": {
       if (!isGoalTrader(fields.owner)) throw new Error("Assign the goal to a trader.");
       if (!Array.isArray(fields.milestones) || fields.milestones.length !== 4) throw new Error("Include four quarterly milestone fields.");
@@ -119,7 +122,9 @@ export async function POST(request: Request) {
     if (!db) return failure("Goals storage is unavailable.", 503);
     if (body.id) {
       const { rows } = await db.query<GoalEntry>(
-        `update public.trading_goal_entries set data = $1, revision = revision + 1
+        `update public.trading_goal_entries
+         set data = case when kind = 'idea' then data || $1::jsonb else $1::jsonb end,
+             revision = revision + 1
          where id = $2 and kind = $3 and revision = $4
          and (kind <> 'review' or data->>'quarter' = $1::jsonb->>'quarter')
          returning ${columns}`,
