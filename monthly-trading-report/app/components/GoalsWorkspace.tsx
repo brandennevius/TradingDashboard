@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { goalScores, goalTraders, quarterNumbers, type GoalEntry, type GoalTrader, type SavedGoal } from "@/lib/goals";
+import { goalScores, goalTraders, isProgressStatus, progressStatuses, quarterNumbers, type GoalEntry, type GoalTrader, type SavedGoal } from "@/lib/goals";
 import "./goals-workspace.css";
 
 const views = ["Brainstorm", "Goals", "Weekly Progress", "Quarterly Review"] as const;
@@ -64,8 +64,7 @@ function Editor({ title, onSave, children, onCancel }: {
   );
 }
 
-function localDate() {
-  const date = new Date();
+function localDate(date = new Date()) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
@@ -141,6 +140,12 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const reviewQuarter = `${year}-Q${quarter}`;
   const reviews = entries.filter((entry) => entry.kind === "review").filter((entry) => entry.data.quarter === reviewQuarter);
   const progress = entries.filter((entry) => entry.kind === "progress");
+  const today = localDate();
+  const monday = new Date(`${today}T12:00:00`);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  const weekStart = localDate(monday);
+  const checkedInGoals = new Set(progress.filter((entry) => entry.data.date >= weekStart && entry.data.date <= today).map((entry) => entry.parentId));
+  const checkInCount = visibleGoals.filter((goal) => checkedInGoals.has(goal.id)).length;
   const reviewFor = (goal: SavedGoal) => reviews.find((entry) => entry.parentId === goal.id);
   const scoreOrder = [...visibleGoals].sort((a, b) => (reviewFor(a)?.data.score ?? 5) - (reviewFor(b)?.data.score ?? 5));
   const reviewGoal = visibleGoals.find((goal) => goal.id === reviewGoalId);
@@ -317,7 +322,8 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                       </div>
                     ))}
                   </dl>
-                  {latest && <p className="goals-text"><strong>Latest result</strong> · {latest.data.result}</p>}
+                  {latest?.data.status && <p className="goals-text"><strong>Latest check-in</strong> · {progressStatuses[latest.data.status]}</p>}
+                  {latest?.data.result && <p className="goals-text"><strong>Latest result</strong> · {latest.data.result}</p>}
                   <div className="goals-actions">
                     <button type="button" className="ghost-button" onClick={() => openGoal(goal.id)}>Edit goal</button>
                     <button type="button" className="ghost-button" onClick={() => { setProgressGoalId(goal.id); show("Weekly Progress"); }}>Track progress</button>
@@ -331,33 +337,56 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
         {loaded && view === "Weekly Progress" && (
           progressGoal ? (
             <div className="goals-stack">
+              <p className="goals-meta" role="status">{checkInCount} of {visibleGoals.length} goals checked in this week</p>
               <label>Goal
                 <select value={progressGoal.id} onChange={(event) => setProgressGoalId(event.target.value)}>
-                  {visibleGoals.map((goal) => <option key={goal.id} value={goal.id}>{goal.data.title} · {goalTraders[goal.data.owner]}</option>)}
+                  {visibleGoals.map((goal) => (
+                    <option key={goal.id} value={goal.id}>
+                      {goal.data.title} · {goalTraders[goal.data.owner]}{checkedInGoals.has(goal.id) ? " · Checked in" : ""}
+                    </option>
+                  ))}
                 </select>
               </label>
               <p className="goals-text"><strong>Success criteria</strong> · {progressGoal.data.measure}</p>
               {progressGoal.data.habits && <p className="goals-text"><strong>Habits and actions</strong> · {progressGoal.data.habits}</p>}
               <div className="goals-columns">
-                <Editor key={`${progressGoal.id}-${progressVersion}`} title="Log a progress update" onSave={async (fields) => {
+                <Editor key={`${progressGoal.id}-${progressVersion}`} title="Weekly check-in" onSave={async (fields) => {
+                  const status = fieldValue(fields, "status");
+                  if (!isProgressStatus(status)) throw new Error("Choose a progress status.");
                   await save({
                     kind: "progress", parentId: progressGoal.id,
-                    data: { date: fieldValue(fields, "date"), result: fieldValue(fields, "result"), notes: fieldValue(fields, "notes"), nextStep: fieldValue(fields, "nextStep") }
-                  }, "Progress update saved.");
+                    data: { date: fieldValue(fields, "date"), status, result: fieldValue(fields, "result"), notes: fieldValue(fields, "notes"), nextStep: fieldValue(fields, "nextStep") }
+                  }, "Weekly check-in saved.");
                   setProgressVersion((version) => version + 1);
                 }}>
-                  <label>Update date<input name="date" type="date" defaultValue={localDate()} required /></label>
-                  <Field name="result" label="Result or progress" multiline required placeholder="What changed? Add a number or describe the evidence." />
-                  <Field name="notes" label="Notes" multiline />
-                  <Field name="nextStep" label="Next step" multiline />
+                  <div className="goals-pair">
+                    <label>Status
+                      <select name="status" defaultValue="" required>
+                        <option value="" disabled>Choose a status</option>
+                        {Object.entries(progressStatuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label>Update date<input name="date" type="date" defaultValue={today} required /></label>
+                  </div>
+                  <Field name="result" label="Result or evidence (optional)" multiline placeholder="E.g. Followed my checklist on 8 of 10 trades." />
+                  <details className="goals-check-in-details">
+                    <summary>Notes and next step</summary>
+                    <div className="goals-stack">
+                      <Field name="notes" label="Notes" multiline />
+                      <Field name="nextStep" label="Next step" multiline />
+                    </div>
+                  </details>
                 </Editor>
                 <div className="goals-stack">
                   {updates.length === 0 && <p className="goals-card">No progress updates yet.</p>}
                   {updates.map((update) => (
                     <article className="goals-card" key={update.id}>
-                      <h4>{update.data.date}</h4>
+                      <div className="goals-section-heading">
+                        <h4>{update.data.date}</h4>
+                        {update.data.status && <strong className="goals-score">{progressStatuses[update.data.status]}</strong>}
+                      </div>
                       <p className="goals-meta">{goalTraders[update.author]}</p>
-                      <p className="goals-text">{update.data.result}</p>
+                      {update.data.result && <p className="goals-text">{update.data.result}</p>}
                       {update.data.notes && <p className="goals-text">{update.data.notes}</p>}
                       {update.data.nextStep && <p className="goals-text"><strong>Next step</strong> · {update.data.nextStep}</p>}
                     </article>

@@ -125,6 +125,15 @@
 .goals-idea[open] .goals-idea-caret { transform: rotate(45deg); }
 .goals-idea-body { padding: 0 var(--idea-padding) var(--idea-padding); }
 
+.goals-check-in-details > summary {
+  width: fit-content;
+  color: #334b3c;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.goals-check-in-details[open] > summary { margin-bottom: 12px; }
+
 .goals-card fieldset { padding: 0; margin: 0; border: 0; }
 .goals-workspace label { min-width: 0; }
 .goals-workspace :is(input, select, textarea) { width: 100%; }

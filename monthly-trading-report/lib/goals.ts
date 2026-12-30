@@ -24,7 +24,19 @@ export type Goal = {
   due: string;
   milestones: string[];
 };
-export type Progress = { date: string; result: string; notes: string; nextStep: string };
+export const progressStatuses = {
+  "on-track": "On track",
+  "needs-attention": "Needs attention",
+  blocked: "Blocked",
+  complete: "Complete"
+} as const;
+export type ProgressStatus = keyof typeof progressStatuses;
+
+export function isProgressStatus(value: unknown): value is ProgressStatus {
+  return typeof value === "string" && Object.hasOwn(progressStatuses, value);
+}
+
+export type Progress = { date: string; status?: ProgressStatus; result: string; notes: string; nextStep: string };
 export type Review = { quarter: string; score: number; evidence: string; nextFocus: string };
 
 type EntryData =

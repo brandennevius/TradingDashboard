@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { isGoalTrader, type GoalEntry } from "@/lib/goals";
+import { isGoalTrader, isProgressStatus, type GoalEntry } from "@/lib/goals";
 import { getPool } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -53,13 +53,17 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
         milestones: Array.from(fields.milestones, (value) => field(value, "Milestone", 2000, false))
       };
     }
-    case "progress":
+    case "progress": {
+      const status = fields.status;
+      if (status !== undefined && !isProgressStatus(status)) throw new Error("Choose a progress status.");
       return {
         date: dateField(fields.date),
-        result: field(fields.result, "Result", 2000),
+        status,
+        result: field(fields.result, "Result", 2000, status === undefined),
         notes: field(fields.notes, "Notes", 8000, false),
         nextStep: field(fields.nextStep, "Next step", 2000, false)
       };
+    }
     case "review":
       if (typeof fields.score !== "number" || !Number.isInteger(fields.score) || fields.score < 0 || fields.score > 4) {
         throw new Error("Choose a score between 0 and 4.");
