@@ -157,3 +157,43 @@ export async function POST(request: Request) {
     return failure("Could not save. Your form is still available.", 500);
   }
 }
+
+export async function DELETE(request: Request) {
+  const user = await getSessionUser();
+  if (!user) return failure("Sign in to delete Goals entries.", 401);
+  if (!isGoalTrader(user.id) || user.readOnly) return failure("Goals is shared by Branden and Cam.", 403);
+
+  const { id, kind, revision } = record(await request.json().catch(() => null));
+  if (typeof id !== "string" || !uuid.test(id) || (kind !== "idea" && kind !== "goal")
+    || typeof revision !== "number" || !Number.isInteger(revision) || revision < 1) {
+    return failure("Choose a valid idea or goal to delete.", 400);
+  }
+
+  try {
+    const db = getPool();
+    if (!db) return failure("Goals storage is unavailable.", 503);
+    const { rows } = await db.query<{ id: string }>(
+      `with recursive root as (
+         select id from public.trading_goal_entries where id = $1 and kind = $2 and revision = $3 for update
+       ), descendants as (
+         select id from root
+         union all
+         select child.id from public.trading_goal_entries child
+         join descendants on child.parent_id = descendants.id
+       )
+       delete from public.trading_goal_entries
+       where id in (select id from descendants)
+       returning id`,
+      [id, kind, revision]
+    );
+    if (!rows.length) return failure("This entry changed or was deleted. Reload before trying again.", 409);
+    return NextResponse.json({ deletedIds: rows.map((row) => row.id) });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error
+      && (error.code === "23503" || error.code === "40P01" || error.code === "40001")) {
+      return failure("Someone changed this entry or its linked items. Reload before trying again.", 409);
+    }
+    console.error("Goals delete failed", error);
+    return failure("Could not delete this entry. Try again.", 500);
+  }
+}

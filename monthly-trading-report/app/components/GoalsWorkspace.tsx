@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   calendarQuarter, goalMilestone, goalScores, goalTraders, isProgressStatus, progressStatuses, quarterKey, quarterNumbers,
   type GoalEntry, type GoalTrader, type SavedGoal, type SavedProgress
@@ -10,6 +10,7 @@ import "./goals-workspace.css";
 const views = ["Brainstorm", "Goals", "Check-ins", "Quarterly Review"] as const;
 type View = typeof views[number];
 type SaveEntry = Pick<GoalEntry, "kind" | "data"> & Partial<Pick<GoalEntry, "id" | "revision" | "parentId">>;
+type DeletableEntry = Extract<GoalEntry, { kind: "idea" | "goal" }>;
 
 function Field({ label, name, value, multiline, required = false, placeholder }: {
   label: string;
@@ -135,6 +136,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [ideaEdit, setIdeaEdit] = useState("");
   const [ideaFormVersion, setIdeaFormVersion] = useState(0);
   const [ideaTraderFilter, setIdeaTraderFilter] = useState("all");
@@ -147,23 +149,22 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const [year, setYear] = useState(() => localDate().slice(0, 4));
   const [quarter, setQuarter] = useState(() => String(calendarQuarter(localDate())));
   const [reviewGoalId, setReviewGoalId] = useState("");
+  const loadVersion = useRef(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
+    const version = ++loadVersion.current;
     setLoadError("");
     try {
       const response = await fetch("/api/goals", { cache: "no-store", signal });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error);
-      setEntries((current) => {
-        const byId = new Map(current.map((entry) => [entry.id, entry]));
-        for (const entry of payload.entries as GoalEntry[]) {
-          if ((byId.get(entry.id)?.revision ?? 0) <= entry.revision) byId.set(entry.id, entry);
-        }
-        return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      });
+      if (signal?.aborted || version !== loadVersion.current) return;
+      setEntries(payload.entries);
       setLoaded(true);
     } catch (error) {
-      if (!signal?.aborted) setLoadError(error instanceof Error ? error.message : "Could not load Goals.");
+      if (!signal?.aborted && version === loadVersion.current) {
+        setLoadError(error instanceof Error ? error.message : "Could not load Goals.");
+      }
     }
   }, []);
 
@@ -183,9 +184,36 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
     if (!response.ok) throw new Error(payload.error);
     const entry: GoalEntry = payload.entry;
     setEntries((current) => current.some((item) => item.id === entry.id)
-      ? current.map((item) => item.id === entry.id ? entry : item)
+      ? current.map((item) => item.id === entry.id && item.revision <= entry.revision ? entry : item)
       : [entry, ...current]);
     setNotice(message);
+    void load();
+  }
+
+  async function remove(entry: DeletableEntry) {
+    const descendants = entry.kind === "idea" ? "its linked goals, check-ins, and reviews" : "its check-ins and reviews";
+    if (!window.confirm(`Delete “${entry.data.title}” and ${descendants}? This is permanent.`)) return;
+
+    setDeleting(true);
+    setNotice("");
+    setLoadError("");
+    try {
+      const response = await fetch("/api/goals", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: entry.id, kind: entry.kind, revision: entry.revision })
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error);
+      const deleted = new Set<string>(payload.deletedIds);
+      setEntries((current) => current.filter((item) => !deleted.has(item.id)));
+      setNotice(entry.kind === "idea" ? "Idea deleted." : "Goal deleted.");
+      void load();
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not delete this entry.");
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const ideas = entries.filter((entry) => entry.kind === "idea");
@@ -194,8 +222,8 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const visibleGoals = goals.filter((goal) => owner === "all" || goal.data.owner === owner);
   const editingIdea = ideas.find((idea) => idea.id === ideaEdit);
   const editingGoal = goals.find((goal) => goal.id === goalEdit);
-  const isGoalEditorOpen = view === "Goals" && goalEdit !== null;
   const sourceIdea = ideas.find((idea) => idea.id === (editingGoal?.parentId ?? sourceId));
+  const isGoalEditorOpen = view === "Goals" && (Boolean(editingGoal) || (goalEdit === "" && (!sourceId || Boolean(sourceIdea))));
   const progressGoal = visibleGoals.find((goal) => goal.id === progressGoalId) ?? visibleGoals[0];
   const reviewQuarter = `${year}-Q${quarter}`;
   const reviews = entries.filter((entry) => entry.kind === "review");
@@ -317,6 +345,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                       <div className="goals-actions">
                         <button className="ghost-button" type="button" onClick={() => setIdeaEdit(idea.id)}>Edit idea</button>
                         <button className="ghost-button" type="button" onClick={() => { openGoal("", idea.id); show("Goals"); }}>Create goal</button>
+                        <button className="danger-button" type="button" disabled={deleting} onClick={() => void remove(idea)}>Delete idea</button>
                       </div>
                     </div>
                   </details>
@@ -423,6 +452,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <div className="goals-actions">
                     <button type="button" className="ghost-button" onClick={() => openGoal(goal.id)}>Edit goal</button>
                     <button type="button" className="ghost-button" onClick={() => { setProgressGoalId(goal.id); show("Check-ins"); }}>Track progress</button>
+                    <button type="button" className="danger-button" disabled={deleting} onClick={() => void remove(goal)}>Delete goal</button>
                   </div>
                 </article>
               );
