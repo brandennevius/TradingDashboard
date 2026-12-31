@@ -20,6 +20,7 @@ export type Goal = {
   description: string;
   measure: string;
   habits?: string;
+  completed?: boolean;
   owner: GoalTrader;
   due: string;
   milestones: string[];
@@ -37,7 +38,19 @@ export function isProgressStatus(value: unknown): value is ProgressStatus {
 }
 
 export type Progress = { date: string; status?: ProgressStatus; result: string; notes: string; nextStep: string };
-export type Review = { quarter: string; score: number; evidence: string; nextFocus: string };
+export type Review = { quarter: string; score: number; evidence: string; nextFocus: string; milestone?: string };
+
+export function calendarQuarter(date: string) {
+  return Math.ceil(Number(date.slice(5, 7)) / 3);
+}
+
+export function quarterKey(date: string) {
+  return `${date.slice(0, 4)}-Q${calendarQuarter(date)}`;
+}
+
+export function goalMilestone(goal: Goal, year: string, quarter: number) {
+  return goal.due.slice(0, 4) === year ? goal.milestones[quarter - 1] || "" : "";
+}
 
 type EntryData =
   | { kind: "idea"; data: Idea }
@@ -53,3 +66,4 @@ export type GoalEntry = EntryData & {
   revision: number;
 };
 export type SavedGoal = Extract<GoalEntry, { kind: "goal" }>;
+export type SavedProgress = Extract<GoalEntry, { kind: "progress" }>;

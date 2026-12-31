@@ -42,12 +42,15 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
     }
     case "goal": {
       if (!isGoalTrader(fields.owner)) throw new Error("Assign the goal to a trader.");
+      const completed = fields.completed;
+      if (completed !== undefined && typeof completed !== "boolean") throw new Error("Choose a valid goal completion status.");
       if (!Array.isArray(fields.milestones) || fields.milestones.length !== 4) throw new Error("Include four quarterly milestone fields.");
       return {
         title: field(fields.title, "Goal name", 160),
         description: field(fields.description, "Description", 8000),
         measure: field(fields.measure, "Success criteria", 2000),
         habits: field(fields.habits, "Habits and actions", 2000, false),
+        completed,
         owner: fields.owner,
         due: dateField(fields.due),
         milestones: Array.from(fields.milestones, (value) => field(value, "Milestone", 2000, false))
@@ -74,6 +77,7 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
       return {
         quarter: fields.quarter,
         score: fields.score,
+        milestone: field(fields.milestone, "Reviewed milestone", 2000, false) || undefined,
         evidence: field(fields.evidence, "Review evidence", 8000),
         nextFocus: field(fields.nextFocus, "Next-quarter focus", 2000)
       };
@@ -127,7 +131,7 @@ export async function POST(request: Request) {
     if (body.id) {
       const { rows } = await db.query<GoalEntry>(
         `update public.trading_goal_entries
-         set data = case when kind = 'idea' then data || $1::jsonb else $1::jsonb end,
+         set data = case when kind in ('idea', 'goal') then data || $1::jsonb else $1::jsonb end,
              revision = revision + 1
          where id = $2 and kind = $3 and revision = $4
          and (kind <> 'review' or data->>'quarter' = $1::jsonb->>'quarter')
