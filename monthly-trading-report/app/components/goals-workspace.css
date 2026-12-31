@@ -249,10 +249,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.goals-milestones.goals-quarter-months {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .goals-milestones > div {
   padding: 12px;
   border-radius: 8px;
@@ -285,7 +281,6 @@
 .goals-quarter-toggle[aria-expanded="true"] .goals-idea-caret { transform: rotate(45deg); }
 .goals-milestones dd { margin: 6px 0 0; white-space: pre-wrap; }
 .goals-milestone-progress { display: grid; gap: 7px; }
-.goals-milestone-link { display: block; margin-top: 8px; }
 .goals-score { color: #334b3c; font-size: 13px; }
 
 @media (min-width: 2100px) {

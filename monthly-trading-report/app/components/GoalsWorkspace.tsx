@@ -7,7 +7,7 @@ import {
 } from "@/lib/goals";
 import "./goals-workspace.css";
 
-const views = ["Brainstorm", "Goals", "Milestone Board", "Check-ins", "Quarterly Review"] as const;
+const views = ["Brainstorm", "Goals", "Tasks", "Quarterly Review"] as const;
 type View = typeof views[number];
 type SaveEntry = Pick<GoalEntry, "kind" | "data"> & Partial<Pick<GoalEntry, "id" | "revision" | "parentId">>;
 type DeletableEntry = Extract<GoalEntry, { kind: "idea" | "goal" | "card" }>;
@@ -141,9 +141,9 @@ function MilestoneBoard({ cards, open, move, moving }: {
           }}>
           <div className="goals-section-heading">
             <h4>{column}</h4>
-            <span className="goals-board-count" aria-label={`${columns[column].length} cards`}>{columns[column].length}</span>
+            <span className="goals-board-count" aria-label={`${columns[column].length} tasks`}>{columns[column].length}</span>
           </div>
-          {columns[column].length === 0 && <p className="goals-meta">No cards</p>}
+          {columns[column].length === 0 && <p className="goals-meta">No tasks</p>}
           {columns[column].map((item) => {
             const { goal, card, percent, latest } = item;
             const status = latest?.data.status;
@@ -157,7 +157,7 @@ function MilestoneBoard({ cards, open, move, moving }: {
                 onDragEnd={finishDrag}>
                 <h5>{card.data.title}</h5>
                 <p className="goals-meta">{goal.data.title} · {goalTraders[card.data.owner]}</p>
-                <ProgressMeter value={percent} max={100} label="Card progress" />
+                <ProgressMeter value={percent} max={100} label="Task progress" />
                 {(status === "blocked" || status === "needs-attention") && (
                   <span className="goals-progress-status" data-status={status}>{progressStatuses[status]}</span>
                 )}
@@ -166,7 +166,7 @@ function MilestoneBoard({ cards, open, move, moving }: {
                   <p className="goals-text">{latest.data.result}</p>
                 )}
                 <div className="goals-board-actions">
-                  <button type="button" className="ghost-button" onClick={() => open(card)}>Open card</button>
+                  <button type="button" className="ghost-button" onClick={() => open(card)}>Open task</button>
                   <label>Move to
                     <select aria-label={`Move ${card.data.title}`} value={column} disabled={moving}
                       onChange={(event) => move(item, event.target.value as BoardColumn)}>
@@ -192,42 +192,12 @@ function CheckInCard({ entry }: { entry: SavedProgress }) {
         {status && <strong className="goals-progress-status" data-status={status}>{progressStatuses[status]}</strong>}
       </div>
       <p className="goals-meta">{goalTraders[entry.author]}</p>
-      {cardPercent !== undefined && <p className="goals-text"><strong>Card progress</strong> · {cardPercent}%</p>}
+      {cardPercent !== undefined && <p className="goals-text"><strong>Task progress</strong> · {cardPercent}%</p>}
       {milestoneProgress && <p className="goals-text"><strong>Milestone progress · {milestoneProgress.percent}%</strong> · {milestoneProgress.target}</p>}
       {result && <p className="goals-text">{result}</p>}
       {notes && <p className="goals-text">{notes}</p>}
       {nextStep && <p className="goals-text"><strong>Next step</strong> · {nextStep}</p>}
     </article>
-  );
-}
-
-function QuarterCheckIns({ year, quarter, updates }: { year: string; quarter: number; updates: SavedProgress[] }) {
-  return (
-    <div className="goals-stack">
-      <dl className="goals-milestones goals-quarter-months">
-        {[1, 2, 3].map((offset) => {
-          const month = `${year}-${String((quarter - 1) * 3 + offset).padStart(2, "0")}`;
-          const label = new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date(`${month}-01T12:00:00`));
-          const latest = updates.find((entry) => entry.data.date.startsWith(month));
-          const status = latest?.data.status;
-          return (
-            <div key={month}>
-              <dt>{label}</dt>
-              <dd>{status ? <span className="goals-progress-status" data-status={status}>{progressStatuses[status]}</span>
-                : <span className="goals-meta">{latest ? "Checked in" : "No check-in"}</span>}</dd>
-            </div>
-          );
-        })}
-      </dl>
-      {updates.length > 0 && (
-        <details className="goals-check-in-details" open>
-          <summary>{updates.length} {updates.length === 1 ? "check-in" : "check-ins"} this quarter</summary>
-          <div className="goals-stack">
-            {updates.map((update) => <CheckInCard key={update.id} entry={update} />)}
-          </div>
-        </details>
-      )}
-    </div>
   );
 }
 
@@ -244,9 +214,6 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const [goalEdit, setGoalEdit] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState("");
   const [owner, setOwner] = useState("all");
-  const [progressGoalId, setProgressGoalId] = useState("");
-  const [progressVersion, setProgressVersion] = useState(0);
-  const [checkInDate, setCheckInDate] = useState(localDate);
   const [selectedBoardPeriod, setSelectedBoardPeriod] = useState("");
   const [boardEditor, setBoardEditor] = useState<string | null>(null);
   const [boardDraftPeriod, setBoardDraftPeriod] = useState("");
@@ -302,9 +269,9 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
 
   async function remove(entry: DeletableEntry) {
     const descendants = {
-      idea: "its linked goals, milestone cards, check-ins, and reviews",
-      goal: "its milestone cards, check-ins, and reviews",
-      card: "its check-ins"
+      idea: "its linked goals, tasks, progress updates, and reviews",
+      goal: "its tasks, progress updates, and reviews",
+      card: "its progress updates"
     }[entry.kind];
     if (!window.confirm(`Delete “${entry.data.title}” and ${descendants}? This is permanent.`)) return;
 
@@ -321,7 +288,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
       if (!response.ok) throw new Error(payload.error);
       const deleted = new Set<string>(payload.deletedIds);
       setEntries((current) => current.filter((item) => !deleted.has(item.id)));
-      setNotice({ idea: "Idea deleted.", goal: "Goal deleted.", card: "Card deleted." }[entry.kind]);
+      setNotice({ idea: "Idea deleted.", goal: "Goal deleted.", card: "Task deleted." }[entry.kind]);
       void load();
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not delete this entry.");
@@ -339,7 +306,6 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const editingGoal = goals.find((goal) => goal.id === goalEdit);
   const sourceIdea = ideas.find((idea) => idea.id === (editingGoal?.parentId ?? sourceId));
   const isGoalEditorOpen = view === "Goals" && (Boolean(editingGoal) || (goalEdit === "" && (!sourceId || Boolean(sourceIdea))));
-  const progressGoal = visibleGoals.find((goal) => goal.id === progressGoalId) ?? visibleGoals[0];
   const reviewQuarter = `${year}-Q${quarter}`;
   const reviews = entries.filter((entry) => entry.kind === "review");
   const progress = entries.filter((entry) => entry.kind === "progress")
@@ -352,13 +318,6 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const boardPeriods = [...new Set([...plannedPeriods, currentPeriod, ...cards.map((card) => card.data.quarter)])].sort();
   const boardPeriod = boardPeriods.includes(selectedBoardPeriod) ? selectedBoardPeriod
     : plannedPeriods.find((period) => period >= currentPeriod) ?? plannedPeriods.at(-1) ?? currentPeriod;
-  const progressDate = /^\d{4}-\d{2}-\d{2}$/.test(checkInDate) ? checkInDate : localDate();
-  const progressMonth = progressDate.slice(0, 7);
-  const progressMonthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" })
-    .format(new Date(`${progressMonth}-01T12:00:00`));
-  const activeGoals = visibleGoals.filter((goal) => !goal.data.completed);
-  const checkedInGoals = new Set(progress.filter((entry) => entry.data.date.startsWith(progressMonth)).map((entry) => entry.parentId));
-  const checkInCount = activeGoals.filter((goal) => checkedInGoals.has(goal.id)).length;
   const reviewFor = (goal: SavedGoal, period = reviewQuarter) => reviews.find((entry) => entry.parentId === goal.id && entry.data.quarter === period);
   const cardProgress = cards.flatMap<BoardCard>((card) => {
     const goal = goals.find((item) => item.id === card.parentId);
@@ -377,7 +336,8 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const boardCards = cardProgress.filter(({ card }) => card.data.quarter === boardPeriod && (owner === "all" || card.data.owner === owner));
   const selectedCard = cardProgress.find(({ card }) => card.id === openCardId);
   const editingCard = cards.find((card) => card.id === boardEditor);
-  const isBoardEditorOpen = view === "Milestone Board" && (boardEditor === "" || Boolean(editingCard));
+  const isBoardEditorOpen = view === "Tasks" && (boardEditor === "" || Boolean(editingCard));
+  const isAddingToMilestone = boardEditor === "" && returnToGoal;
   const [draftYear, draftQuarter] = boardDraftPeriod.split("-Q");
   const draftGoals = goals.filter((goal) => goalMilestone(goal.data, draftYear, Number(draftQuarter)));
   const cardsFor = (goalId: string, period: string) => cardProgress.filter(({ card }) => card.parentId === goalId && card.data.quarter === period);
@@ -386,13 +346,6 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const scoreOrder = [...visibleGoals].sort((a, b) => (reviewFor(a)?.data.score ?? 5) - (reviewFor(b)?.data.score ?? 5));
   const reviewGoal = visibleGoals.find((goal) => goal.id === reviewGoalId);
   const currentReview = reviewGoal && reviewFor(reviewGoal);
-  const updates = progress.filter((entry) => entry.parentId === progressGoal?.id);
-  const progressMilestone = progressGoal && goalMilestone(progressGoal.data, progressDate.slice(0, 4), calendarQuarter(progressDate));
-  const progressQuarter = quarterKey(progressDate);
-  const checkInCards = progressGoal ? cardsFor(progressGoal.id, progressQuarter) : [];
-  const checkInPercent = progressGoal && progressMilestone
-    ? averageCardProgress(checkInCards) ?? milestonePercent(progressMilestone, updates.filter((entry) => quarterKey(entry.data.date) === progressQuarter), reviewFor(progressGoal, progressQuarter)?.data)
-    : undefined;
   const reviewMilestone = reviewGoal && goalMilestone(reviewGoal.data, year, Number(quarter));
   const reviewUpdates = progress.filter((entry) => entry.parentId === reviewGoal?.id && quarterKey(entry.data.date) === reviewQuarter);
   const reviewCards = reviewGoal ? cardsFor(reviewGoal.id, reviewQuarter) : [];
@@ -405,10 +358,14 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   }
 
   function openBoardEditor(card?: SavedCard, goalId = "", period = boardPeriod) {
+    if (!card) {
+      setOpenCardId("");
+      setReturnToGoal(Boolean(goalId));
+    }
     setBoardEditor(card?.id ?? "");
     setBoardDraftGoal(card?.parentId ?? goalId);
     setBoardDraftPeriod(card?.data.quarter ?? (plannedPeriods.includes(period) ? period : plannedPeriods[0] ?? ""));
-    show("Milestone Board");
+    show("Tasks");
   }
 
   function openBoardCard(card: SavedCard, fromGoal = false) {
@@ -416,7 +373,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
     setBoardEditor(null);
     setOpenCardId(card.id);
     setReturnToGoal(fromGoal);
-    if (fromGoal) show("Milestone Board");
+    if (fromGoal) show("Tasks");
   }
 
   async function moveCard(item: BoardCard, column: BoardColumn) {
@@ -433,7 +390,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
         }
       }, `Moved “${item.card.data.title}” to ${column}.`);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not move this card.");
+      setLoadError(error instanceof Error ? error.message : "Could not move this task.");
     } finally {
       setMovingCard(false);
     }
@@ -462,7 +419,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
         </header>
         <div className="goals-section-heading">
           <h3>{view}</h3>
-          {loaded && view !== "Brainstorm" && !isGoalEditorOpen && !isBoardEditorOpen && !(view === "Milestone Board" && selectedCard) && (
+          {loaded && view !== "Brainstorm" && !isGoalEditorOpen && !isBoardEditorOpen && !(view === "Tasks" && selectedCard) && (
             <label>Filter by trader
               <select value={owner} onChange={(event) => setOwner(event.target.value)}>
                 <option value="all">Both traders</option>
@@ -593,7 +550,6 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
             {visibleGoals.map((goal) => {
               const source = ideas.find((idea) => idea.id === goal.parentId);
               const goalUpdates = progress.filter((entry) => entry.parentId === goal.id);
-              const latest = goalUpdates[0];
               const goalYear = goal.data.due.slice(0, 4);
               const milestones = quarterNumbers.map((number) => {
                 const target = goalMilestone(goal.data, goalYear, number);
@@ -635,7 +591,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                         <dt>
                           {milestone.target ? (
                             <button className="goals-quarter-toggle" type="button" aria-expanded={openMilestone?.number === milestone.number}
-                              aria-controls={openMilestone?.number === milestone.number ? `goal-cards-${goal.id}` : undefined}
+                              aria-controls={openMilestone?.number === milestone.number ? `goal-tasks-${goal.id}` : undefined}
                               onClick={() => setExpandedMilestone(openMilestone?.number === milestone.number ? "" : `${goal.id}-Q${milestone.number}`)}>
                               Q{milestone.number} {goalYear}<span className="goals-idea-caret" aria-hidden="true" />
                             </button>
@@ -647,33 +603,33 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                             <MilestoneMeter value={milestone.percent} label="Progress" />
                             <p className="goals-meta">{milestone.sameTarget && milestone.review && (milestone.review.data.score !== 4 || milestone.met)
                               ? goalScores[milestone.review.data.score] : "Awaiting review"}</p>
-                            {milestone.linked.length > 0 && <p className="goals-meta">{milestone.linked.filter((card) => card.percent === 100).length} of {milestone.linked.length} cards complete</p>}
-                            <button className="ghost-button goals-milestone-link" type="button"
-                              onClick={() => openBoardEditor(undefined, goal.id, `${goalYear}-Q${milestone.number}`)}>Add Q{milestone.number} card</button>
-                            <button className="ghost-button goals-milestone-link" type="button" onClick={() => {
-                              setYear(goalYear);
-                              setQuarter(String(milestone.number));
-                              setReviewGoalId(goal.id);
-                              show("Quarterly Review");
-                            }}>Review Q{milestone.number}</button>
+                            {milestone.linked.length > 0 && <p className="goals-meta">{milestone.linked.filter((card) => card.percent === 100).length} of {milestone.linked.length} tasks complete</p>}
                           </dd>
                         )}
                       </div>
                     ))}
                   </dl>
                   {openMilestone && (
-                    <section id={`goal-cards-${goal.id}`} className="goals-stack" aria-label={`Q${openMilestone.number} ${goalYear} cards`}>
-                      <h4>Q{openMilestone.number} cards</h4>
+                    <section id={`goal-tasks-${goal.id}`} className="goals-stack" aria-label={`Q${openMilestone.number} ${goalYear} tasks`}>
+                      <div className="goals-section-heading">
+                        <h4>Q{openMilestone.number} tasks</h4>
+                        <div className="goals-actions">
+                          <button type="button" onClick={() => openBoardEditor(undefined, goal.id, `${goalYear}-Q${openMilestone.number}`)}>Add task</button>
+                          <button className="ghost-button" type="button" onClick={() => {
+                            setYear(goalYear);
+                            setQuarter(String(openMilestone.number));
+                            setReviewGoalId(goal.id);
+                            show("Quarterly Review");
+                          }}>Review Q{openMilestone.number}</button>
+                        </div>
+                      </div>
                       {openMilestone.linked.length ? (
                         <MilestoneBoard cards={openMilestone.linked} open={(card) => openBoardCard(card, true)} move={moveCard} moving={movingCard} />
-                      ) : <p className="goals-meta">No cards for this milestone yet.</p>}
+                      ) : <p className="goals-meta">No tasks for this milestone yet.</p>}
                     </section>
                   )}
-                  {latest?.data.status && <p className="goals-text"><strong>Latest check-in</strong> · {progressStatuses[latest.data.status]}</p>}
-                  {latest?.data.result && <p className="goals-text"><strong>Latest result</strong> · {latest.data.result}</p>}
                   <div className="goals-actions">
                     <button type="button" className="ghost-button" onClick={() => openGoal(goal.id)}>Edit goal</button>
-                    <button type="button" className="ghost-button" onClick={() => { setProgressGoalId(goal.id); show("Check-ins"); }}>Track progress</button>
                     <button type="button" className="danger-button" disabled={deleting} onClick={() => void remove(goal)}>Delete goal</button>
                   </div>
                 </article>
@@ -682,36 +638,45 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
           </div>
         )}
 
-        {loaded && view === "Milestone Board" && (
+        {loaded && view === "Tasks" && (
           <div className="goals-stack">
             {isBoardEditorOpen ? (
-              <Editor key={editingCard?.id ?? "new-card"} title={editingCard ? "Edit card" : "New card"} onCancel={() => setBoardEditor(null)}
+              <Editor key={editingCard?.id ?? "new-card"} title={editingCard ? "Edit task" : "New task"} onCancel={() => {
+                setBoardEditor(null);
+                if (isAddingToMilestone) show("Goals");
+              }}
                 onSave={async (fields) => {
                   const assignedTrader = fieldValue(fields, "owner") as GoalTrader;
                   await save({
                     kind: "card", id: editingCard?.id, revision: editingCard?.revision, parentId: fieldValue(fields, "goal"),
                     data: { title: fieldValue(fields, "title"), description: fieldValue(fields, "description"), owner: assignedTrader, quarter: boardDraftPeriod }
-                  }, "Card saved.");
+                  }, "Task saved.");
                   setSelectedBoardPeriod(boardDraftPeriod);
-                  setOwner((current) => current === assignedTrader ? current : "all");
-                  setOpenCardId("");
+                  if (isAddingToMilestone) setView("Goals");
+                  else setOwner((current) => current === assignedTrader ? current : "all");
                   setBoardEditor(null);
                 }}>
-                <Field name="title" label="Card title" value={editingCard?.data.title} required />
+                {isAddingToMilestone && (
+                  <>
+                    <p className="goals-meta">{draftGoals.find((goal) => goal.id === boardDraftGoal)?.data.title} · Q{draftQuarter} {draftYear}</p>
+                    <input type="hidden" name="goal" value={boardDraftGoal} />
+                  </>
+                )}
+                <Field name="title" label="Task name" value={editingCard?.data.title} required />
                 <Field name="description" label="Description" value={editingCard?.data.description} multiline />
                 <div className="goals-pair">
-                  <label>Quarter
+                  {!isAddingToMilestone && <label>Quarter
                     <select value={boardDraftPeriod} onChange={(event) => setBoardDraftPeriod(event.target.value)} required>
                       {plannedPeriods.map((period) => <option key={period} value={period}>{period.slice(5)} {period.slice(0, 4)}</option>)}
                     </select>
-                  </label>
+                  </label>}
                   <label>Assigned trader
                     <select name="owner" defaultValue={editingCard?.data.owner ?? goals.find((goal) => goal.id === boardDraftGoal)?.data.owner ?? trader}>
                       {Object.entries(goalTraders).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
                   </label>
                 </div>
-                <label>Goal milestone
+                {!isAddingToMilestone && <label>Goal milestone
                   <select name="goal" value={draftGoals.some((goal) => goal.id === boardDraftGoal) ? boardDraftGoal : ""}
                     onChange={(event) => setBoardDraftGoal(event.target.value)} required>
                     <option value="" disabled>Choose a milestone</option>
@@ -719,7 +684,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                       <option key={goal.id} value={goal.id}>{goal.data.title} · {goalMilestone(goal.data, draftYear, Number(draftQuarter))}</option>
                     ))}
                   </select>
-                </label>
+                </label>}
               </Editor>
             ) : selectedCard ? (
               <>
@@ -727,7 +692,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   setOpenCardId("");
                   setNotice("");
                   if (returnToGoal) show("Goals");
-                }}>{returnToGoal ? "Back to milestone" : "Back to board"}</button></div>
+                }}>{returnToGoal ? "Back to milestone" : "Back to tasks"}</button></div>
                 <div className="goals-card">
                   <h4>{selectedCard.card.data.title}</h4>
                   <p className="goals-meta">{goalTraders[selectedCard.card.data.owner]} · {selectedCard.card.data.quarter} · {selectedCard.goal.data.title}</p>
@@ -735,24 +700,24 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                     selectedCard.goal.data, selectedCard.card.data.quarter.slice(0, 4), Number(selectedCard.card.data.quarter.slice(-1))
                   )}</p>
                   {selectedCard.card.data.description && <p className="goals-text">{selectedCard.card.data.description}</p>}
-                  <ProgressMeter value={selectedCard.percent} max={100} label="Card progress" />
+                  <ProgressMeter value={selectedCard.percent} max={100} label="Task progress" />
                   <div className="goals-actions">
-                    <button type="button" className="ghost-button" onClick={() => openBoardEditor(selectedCard.card)}>Edit card</button>
-                    <button type="button" className="danger-button" disabled={deleting} onClick={() => void remove(selectedCard.card)}>Delete card</button>
+                    <button type="button" className="ghost-button" onClick={() => openBoardEditor(selectedCard.card)}>Edit task</button>
+                    <button type="button" className="danger-button" disabled={deleting} onClick={() => void remove(selectedCard.card)}>Delete task</button>
                   </div>
                 </div>
                 <div className="goals-columns">
-                  <Editor key={`${selectedCard.card.id}-${cardCheckInVersion}`} title="Card check-in" onSave={async (fields) => {
+                  <Editor key={`${selectedCard.card.id}-${cardCheckInVersion}`} title="Update task" onSave={async (fields) => {
                     const status = fieldValue(fields, "status");
                     if (!isProgressStatus(status)) throw new Error("Choose a progress status.");
                     const value = fieldValue(fields, "cardPercent");
                     const percent = status === "complete" ? 100 : value !== "" ? Number(value)
                       : selectedCard.percent === 100 ? selectedCard.lastIncompletePercent : undefined;
-                    if (percent !== undefined && !isMilestonePercent(percent)) throw new Error("Enter a whole-number card percentage from 0 to 100.");
+                    if (percent !== undefined && !isMilestonePercent(percent)) throw new Error("Enter a whole-number task percentage from 0 to 100.");
                     await save({
                       kind: "progress", parentId: selectedCard.card.id,
                       data: { date: fieldValue(fields, "date"), status, cardPercent: percent, result: fieldValue(fields, "result"), notes: "", nextStep: fieldValue(fields, "nextStep") }
-                    }, "Card check-in saved.");
+                    }, "Task progress saved.");
                     setCardCheckInVersion((version) => version + 1);
                   }}>
                     <div className="goals-pair">
@@ -764,25 +729,30 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                           ))}
                         </select>
                       </label>
-                      <label>Update date<input name="date" type="date" defaultValue={today} required /></label>
+                      <label>Progress % (optional)
+                        <input name="cardPercent" type="number" inputMode="numeric" min="0" max="100" step="1" placeholder="0–100" />
+                      </label>
                     </div>
-                    <label>Card completion % (optional)
-                      <input name="cardPercent" type="number" inputMode="numeric" min="0" max="100" step="1" placeholder="0–100" />
-                    </label>
                     <Field name="result" label="Result or evidence (optional)" multiline />
-                    <Field name="nextStep" label="Next step" multiline />
+                    <details className="goals-check-in-details">
+                      <summary>Update date and next step</summary>
+                      <div className="goals-stack">
+                        <label>Update date<input name="date" type="date" defaultValue={today} required /></label>
+                        <Field name="nextStep" label="Next step" multiline />
+                      </div>
+                    </details>
                   </Editor>
                   <div className="goals-stack">
                     {selectedCard.latest
                       ? progress.filter((entry) => entry.parentId === selectedCard.card.id).map((entry) => <CheckInCard key={entry.id} entry={entry} />)
-                      : <p className="goals-card">No card check-ins yet.</p>}
+                      : <p className="goals-card">No updates yet.</p>}
                   </div>
                 </div>
               </>
             ) : (
               <>
                 <div className="goals-actions">
-                  {plannedPeriods.length > 0 && <button type="button" onClick={() => openBoardEditor()}>New card</button>}
+                  {plannedPeriods.length > 0 && <button type="button" onClick={() => openBoardEditor()}>New task</button>}
                   <label>Quarter
                     <select value={boardPeriod} onChange={(event) => setSelectedBoardPeriod(event.target.value)}>
                       {boardPeriods.map((period) => (
@@ -792,85 +762,11 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   </label>
                 </div>
                 {plannedPeriods.length === 0
-                  ? <p className="goals-card">Plan a quarterly milestone on a goal to create cards.</p>
+                  ? <p className="goals-card">Plan a quarterly milestone on a goal to create tasks.</p>
                   : <MilestoneBoard cards={boardCards} open={openBoardCard} move={moveCard} moving={movingCard} />}
               </>
             )}
           </div>
-        )}
-
-        {loaded && view === "Check-ins" && (
-          progressGoal ? (
-            <div className="goals-stack">
-              {activeGoals.length > 0 && <ProgressMeter value={checkInCount} max={activeGoals.length}
-                label={`${checkInCount} of ${activeGoals.length} active goals checked in for ${progressMonthLabel}`} />}
-              <label>Goal
-                <select value={progressGoal.id} onChange={(event) => setProgressGoalId(event.target.value)}>
-                  {visibleGoals.map((goal) => (
-                    <option key={goal.id} value={goal.id}>
-                      {goal.data.title} · {goalTraders[goal.data.owner]}{goal.data.completed ? " · Complete" : checkedInGoals.has(goal.id) ? " · Checked in" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="goals-text"><strong>Success criteria</strong> · {progressGoal.data.measure}</p>
-              {progressGoal.data.habits && <p className="goals-text"><strong>Habits and actions</strong> · {progressGoal.data.habits}</p>}
-              <div className="goals-columns">
-                <Editor key={`${progressGoal.id}-${progressVersion}`} title="Log a check-in" onSave={async (fields) => {
-                  const status = fieldValue(fields, "status");
-                  if (!isProgressStatus(status)) throw new Error("Choose a progress status.");
-                  const value = fieldValue(fields, "milestonePercent");
-                  const percent = value === "" ? undefined : Number(value);
-                  if (percent !== undefined && !isMilestonePercent(percent)) throw new Error("Enter a whole-number milestone percentage from 0 to 100.");
-                  await save({
-                    kind: "progress", parentId: progressGoal.id,
-                    data: {
-                      date: fieldValue(fields, "date"), status,
-                      milestone: progressMilestone ?? "",
-                      milestoneProgress: progressMilestone && percent !== undefined ? { target: progressMilestone, percent } : undefined,
-                      result: fieldValue(fields, "result"), notes: fieldValue(fields, "notes"), nextStep: fieldValue(fields, "nextStep")
-                    }
-                  }, "Check-in saved.");
-                  setProgressVersion((version) => version + 1);
-                }}>
-                  <div className="goals-pair">
-                    <label>Status
-                      <select name="status" defaultValue="" required>
-                        <option value="" disabled>Choose a status</option>
-                        {Object.entries(progressStatuses).map(([id, label]) => (
-                          <option key={id} value={id}>{id === "complete" ? "Complete (ready for review)" : label}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>Update date<input name="date" type="date" value={checkInDate} onChange={(event) => setCheckInDate(event.target.value)} required /></label>
-                  </div>
-                  <div className="goals-review-target">
-                    <h5>Q{calendarQuarter(progressDate)} {progressDate.slice(0, 4)} milestone</h5>
-                    <p className="goals-text">{progressMilestone || "No milestone planned for this quarter."}</p>
-                    {progressMilestone && <MilestoneMeter value={checkInPercent} />}
-                    {checkInCards.length > 0 && <p className="goals-meta">Progress comes from the {checkInCards.length} linked {checkInCards.length === 1 ? "card" : "cards"}.</p>}
-                  </div>
-                  {progressMilestone && checkInCards.length === 0 && (
-                    <label key={`${progressQuarter}:${progressMilestone}`}>Milestone completion % (optional)
-                      <input name="milestonePercent" type="number" inputMode="numeric" min="0" max="100" step="1" placeholder="0–100" />
-                    </label>
-                  )}
-                  <Field name="result" label="Result or evidence (optional)" multiline placeholder="E.g. Followed my checklist on 8 of 10 trades." />
-                  <details className="goals-check-in-details">
-                    <summary>Notes and next step</summary>
-                    <div className="goals-stack">
-                      <Field name="notes" label="Notes" multiline />
-                      <Field name="nextStep" label="Next step" multiline />
-                    </div>
-                  </details>
-                </Editor>
-                <div className="goals-stack">
-                  {updates.length === 0 && <p className="goals-card">No progress updates yet.</p>}
-                  {updates.map((update) => <CheckInCard key={update.id} entry={update} />)}
-                </div>
-              </div>
-            </div>
-          ) : <p className="goals-card">Create a goal for the selected trader to start logging progress.</p>
         )}
 
         {loaded && view === "Quarterly Review" && (
@@ -889,7 +785,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   if (value === "") throw new Error("Choose a score.");
                   const score = Number(value);
                   if (score === 4 && reviewedCardProgress !== undefined && reviewedCardProgress < 100) {
-                    throw new Error("Complete the linked cards before marking this milestone met.");
+                    throw new Error("Complete the linked tasks before marking this milestone met.");
                   }
                   await save({
                     kind: "review", parentId: reviewGoal.id, id: currentReview?.id, revision: currentReview?.revision,
@@ -905,20 +801,36 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <p className="goals-text">{reviewMilestone || reviewGoal.data.measure}</p>
                   {reviewMilestone && <MilestoneMeter value={reviewedCardProgress ?? milestonePercent(reviewMilestone, reviewUpdates, currentReview?.data)} />}
                   {reviewedCardProgress !== undefined && reviewedCardProgress < 100 && (
-                    <p className="goals-meta">Complete the linked cards before marking this milestone met.</p>
+                    <p className="goals-meta">Complete the linked tasks before marking this milestone met.</p>
                   )}
                 </div>
                 {reviewCards.length > 0 && (
                   <div className="goals-review-target">
-                    <h5>Linked cards</h5>
+                    <h5>Linked tasks</h5>
                     <ul className="goals-review-cards">
-                      {reviewCards.map(({ card, percent }) => (
-                        <li key={card.id}><span>{card.data.title}</span><strong>{percent}%</strong></li>
-                      ))}
+                      {reviewCards.map(({ card, percent }) => {
+                        const result = progress.find((entry) => entry.parentId === card.id && !entry.data.boardMove && entry.data.result)?.data.result;
+                        return (
+                          <li key={card.id}>
+                            <div>
+                              <span>{card.data.title}</span>
+                              {result && <p className="goals-meta">{result}</p>}
+                            </div>
+                            <strong>{percent}%</strong>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}
-                <QuarterCheckIns year={year} quarter={Number(quarter)} updates={reviewUpdates} />
+                {reviewUpdates.length > 0 && (
+                  <details className="goals-check-in-details">
+                    <summary>Earlier milestone check-ins ({reviewUpdates.length})</summary>
+                    <div className="goals-stack">
+                      {reviewUpdates.map((entry) => <CheckInCard key={entry.id} entry={entry} />)}
+                    </div>
+                  </details>
+                )}
                 <label>Score
                   <select name="score" defaultValue={currentReview?.data.score === 4 && reviewedCardProgress !== undefined && reviewedCardProgress < 100 ? "" : currentReview?.data.score ?? ""} required>
                     <option value="" disabled>Choose a score</option>
