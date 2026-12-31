@@ -193,6 +193,47 @@
 
 .goals-progress-status[data-status="needs-attention"] { color: #624714; background: #f5e9ca; }
 .goals-progress-status[data-status="blocked"] { color: #743b31; background: #f4e0d9; }
+.goals-progress-status[data-status="todo"] { color: #4f5a51; background: #e8ede5; }
+
+.goals-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.goals-board-column {
+  min-height: 140px;
+  padding: 12px;
+  background: #ebefe5;
+  border: 1px solid #d6ddce;
+  border-radius: 12px;
+}
+
+.goals-board-count {
+  min-width: 26px;
+  padding: 4px 6px;
+  border-radius: 99px;
+  background: #dce6d7;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.goals-board-card {
+  gap: 9px;
+  padding: 13px;
+}
+
+.goals-board-card h5 {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.goals-board-card .goals-progress-status { justify-self: start; }
+.goals-review-cards { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.goals-review-cards li { display: flex; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
 
 .goals-milestones {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -227,6 +268,7 @@
 @media (max-width: 1050px) {
   .goals-columns { grid-template-columns: minmax(0, 1fr); }
   .goals-milestones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .goals-board { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 700px) {

@@ -26,6 +26,7 @@ export type Goal = {
   milestones: string[];
 };
 export const progressStatuses = {
+  todo: "To do",
   "on-track": "On track",
   "needs-attention": "Needs attention",
   blocked: "Blocked",
@@ -44,12 +45,15 @@ export function isMilestonePercent(value: unknown): value is number {
 export type Progress = {
   date: string;
   status?: ProgressStatus;
+  milestone?: string;
   milestoneProgress?: { target: string; percent: number };
+  cardPercent?: number;
   result: string;
   notes: string;
   nextStep: string;
 };
 export type Review = { quarter: string; score: number; evidence: string; nextFocus: string; milestone?: string };
+export type MilestoneCard = { title: string; description: string; owner: GoalTrader; quarter: string };
 
 export function calendarQuarter(date: string) {
   return Math.ceil(Number(date.slice(5, 7)) / 3);
@@ -66,6 +70,7 @@ export function goalMilestone(goal: Goal, year: string, quarter: number) {
 type EntryData =
   | { kind: "idea"; data: Idea }
   | { kind: "goal"; data: Goal }
+  | { kind: "card"; data: MilestoneCard }
   | { kind: "progress"; data: Progress }
   | { kind: "review"; data: Review };
 
@@ -78,3 +83,4 @@ export type GoalEntry = EntryData & {
 };
 export type SavedGoal = Extract<GoalEntry, { kind: "goal" }>;
 export type SavedProgress = Extract<GoalEntry, { kind: "progress" }>;
+export type SavedCard = Extract<GoalEntry, { kind: "card" }>;
