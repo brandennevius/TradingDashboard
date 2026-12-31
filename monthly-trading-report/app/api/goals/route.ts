@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { isGoalTrader, isProgressStatus, type GoalEntry } from "@/lib/goals";
+import { isGoalTrader, isMilestonePercent, isProgressStatus, type GoalEntry, type Progress } from "@/lib/goals";
 import { getPool } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -30,6 +30,13 @@ function dateField(value: unknown) {
     throw new Error("Enter a valid date.");
   }
   return date;
+}
+
+function parseMilestoneProgress(value: unknown): Progress["milestoneProgress"] {
+  if (value === undefined) return undefined;
+  const { target, percent } = record(value);
+  if (!isMilestonePercent(percent)) throw new Error("Enter a whole-number milestone percentage from 0 to 100.");
+  return { target: field(target, "Quarterly milestone", 2000), percent };
 }
 
 function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
@@ -62,6 +69,7 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
       return {
         date: dateField(fields.date),
         status,
+        milestoneProgress: parseMilestoneProgress(fields.milestoneProgress),
         result: field(fields.result, "Result", 2000, status === undefined),
         notes: field(fields.notes, "Notes", 8000, false),
         nextStep: field(fields.nextStep, "Next step", 2000, false)

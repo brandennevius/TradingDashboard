@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  calendarQuarter, goalMilestone, goalScores, goalTraders, isProgressStatus, progressStatuses, quarterKey, quarterNumbers,
-  type GoalEntry, type GoalTrader, type SavedGoal, type SavedProgress
+  calendarQuarter, goalMilestone, goalScores, goalTraders, isMilestonePercent, isProgressStatus, progressStatuses, quarterKey, quarterNumbers,
+  type GoalEntry, type GoalTrader, type Review, type SavedGoal, type SavedProgress
 } from "@/lib/goals";
 import "./goals-workspace.css";
 
@@ -76,16 +76,29 @@ function localDate() {
 const fieldValue = (fields: FormData, name: string) => String(fields.get(name) ?? "");
 
 function ProgressMeter({ value, max, label }: { value: number; max: number; label: string }) {
+  const percent = Math.round((value / max) * 1000) / 10;
   return (
     <div className="goals-meter">
-      <p className="goals-meta">{label}</p>
+      <div className="goals-meter-label">
+        <p className="goals-meta">{label}</p>
+        <strong>{percent}%</strong>
+      </div>
       <progress value={value} max={max} aria-label={label} />
     </div>
   );
 }
 
+function milestonePercent(target: string, updates: SavedProgress[], review?: Review) {
+  if (target && review?.milestone === target && review.score === 4) return 100;
+  return updates.find((entry) => entry.data.milestoneProgress?.target === target)?.data.milestoneProgress?.percent;
+}
+
+function MilestoneMeter({ value, label = "Milestone progress" }: { value: number | undefined; label?: string }) {
+  return <ProgressMeter value={value ?? 0} max={100} label={value === undefined ? "No % logged" : label} />;
+}
+
 function CheckInCard({ entry }: { entry: SavedProgress }) {
-  const { date, status, result, notes, nextStep } = entry.data;
+  const { date, status, milestoneProgress, result, notes, nextStep } = entry.data;
   return (
     <article className="goals-card">
       <div className="goals-section-heading">
@@ -93,6 +106,7 @@ function CheckInCard({ entry }: { entry: SavedProgress }) {
         {status && <strong className="goals-progress-status" data-status={status}>{progressStatuses[status]}</strong>}
       </div>
       <p className="goals-meta">{goalTraders[entry.author]}</p>
+      {milestoneProgress && <p className="goals-text"><strong>Milestone progress · {milestoneProgress.percent}%</strong> · {milestoneProgress.target}</p>}
       {result && <p className="goals-text">{result}</p>}
       {notes && <p className="goals-text">{notes}</p>}
       {nextStep && <p className="goals-text"><strong>Next step</strong> · {nextStep}</p>}
@@ -242,6 +256,10 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const currentReview = reviewGoal && reviewFor(reviewGoal);
   const updates = progress.filter((entry) => entry.parentId === progressGoal?.id);
   const progressMilestone = progressGoal && goalMilestone(progressGoal.data, progressDate.slice(0, 4), calendarQuarter(progressDate));
+  const progressQuarter = quarterKey(progressDate);
+  const checkInPercent = progressGoal && progressMilestone
+    ? milestonePercent(progressMilestone, updates.filter((entry) => quarterKey(entry.data.date) === progressQuarter), reviewFor(progressGoal, progressQuarter)?.data)
+    : undefined;
   const reviewMilestone = reviewGoal && goalMilestone(reviewGoal.data, year, Number(quarter));
   const reviewUpdates = progress.filter((entry) => entry.parentId === reviewGoal?.id && quarterKey(entry.data.date) === reviewQuarter);
 
@@ -404,16 +422,20 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
             {visibleGoals.length === 0 && <p className="goals-card">No goals for this trader selection. Create one here or start from a brainstorm.</p>}
             {visibleGoals.map((goal) => {
               const source = ideas.find((idea) => idea.id === goal.parentId);
-              const latest = progress.find((entry) => entry.parentId === goal.id);
+              const goalUpdates = progress.filter((entry) => entry.parentId === goal.id);
+              const latest = goalUpdates[0];
               const goalYear = goal.data.due.slice(0, 4);
               const milestones = quarterNumbers.map((number) => {
                 const target = goalMilestone(goal.data, goalYear, number);
-                const review = reviewFor(goal, `${goalYear}-Q${number}`);
+                const period = `${goalYear}-Q${number}`;
+                const review = reviewFor(goal, period);
                 const sameTarget = Boolean(target && review?.data.milestone === target);
-                return { number, target, review, sameTarget, met: sameTarget && review?.data.score === 4 };
+                const percent = target ? milestonePercent(target, goalUpdates.filter((entry) => quarterKey(entry.data.date) === period), review?.data) : undefined;
+                return { number, target, review, sameTarget, met: sameTarget && review?.data.score === 4, percent };
               });
               const planned = milestones.filter((milestone) => milestone.target);
               const metCount = planned.filter((milestone) => milestone.met).length;
+              const totalProgress = planned.reduce((total, milestone) => total + (milestone.percent ?? 0), 0);
               const nextMilestone = planned.find((milestone) => !milestone.met);
               return (
                 <article key={goal.id} className="goals-card">
@@ -426,7 +448,12 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <p className="goals-text"><strong>Success criteria</strong> · {goal.data.measure}</p>
                   {goal.data.habits && <p className="goals-text"><strong>Habits and actions</strong> · {goal.data.habits}</p>}
                   {source && <p className="goals-meta">From brainstorm · {source.data.title}</p>}
-                  {planned.length > 0 && <ProgressMeter value={metCount} max={planned.length} label={`${metCount} of ${planned.length} planned milestones met`} />}
+                  {planned.length > 0 && (
+                    <div className="goals-meter">
+                      <ProgressMeter value={totalProgress} max={planned.length * 100} label="Annual milestone progress" />
+                      <p className="goals-meta">{metCount} of {planned.length} planned milestones met</p>
+                    </div>
+                  )}
                   {!goal.data.completed && nextMilestone && <p className="goals-text"><strong>Next milestone · Q{nextMilestone.number}</strong> · {nextMilestone.target}</p>}
                   <dl className="goals-milestones">
                     {milestones.map((milestone) => (
@@ -434,8 +461,9 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                         <dt>Q{milestone.number} {goalYear}</dt>
                         <dd>{milestone.target || "Unplanned"}</dd>
                         {milestone.target && (
-                          <dd className="goals-meta">
-                            {milestone.sameTarget && milestone.review ? goalScores[milestone.review.data.score] : "Awaiting review"}
+                          <dd className="goals-milestone-progress">
+                            <MilestoneMeter value={milestone.percent} label="Progress" />
+                            <p className="goals-meta">{milestone.sameTarget && milestone.review ? goalScores[milestone.review.data.score] : "Awaiting review"}</p>
                             <button className="ghost-button goals-milestone-link" type="button" onClick={() => {
                               setYear(goalYear);
                               setQuarter(String(milestone.number));
@@ -480,9 +508,16 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                 <Editor key={`${progressGoal.id}-${progressVersion}`} title="Log a check-in" onSave={async (fields) => {
                   const status = fieldValue(fields, "status");
                   if (!isProgressStatus(status)) throw new Error("Choose a progress status.");
+                  const value = fieldValue(fields, "milestonePercent");
+                  const percent = value === "" ? undefined : Number(value);
+                  if (percent !== undefined && !isMilestonePercent(percent)) throw new Error("Enter a whole-number milestone percentage from 0 to 100.");
                   await save({
                     kind: "progress", parentId: progressGoal.id,
-                    data: { date: fieldValue(fields, "date"), status, result: fieldValue(fields, "result"), notes: fieldValue(fields, "notes"), nextStep: fieldValue(fields, "nextStep") }
+                    data: {
+                      date: fieldValue(fields, "date"), status,
+                      milestoneProgress: progressMilestone && percent !== undefined ? { target: progressMilestone, percent } : undefined,
+                      result: fieldValue(fields, "result"), notes: fieldValue(fields, "notes"), nextStep: fieldValue(fields, "nextStep")
+                    }
                   }, "Check-in saved.");
                   setProgressVersion((version) => version + 1);
                 }}>
@@ -500,7 +535,13 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <div className="goals-review-target">
                     <h5>Q{calendarQuarter(progressDate)} {progressDate.slice(0, 4)} milestone</h5>
                     <p className="goals-text">{progressMilestone || "No milestone planned for this quarter."}</p>
+                    {progressMilestone && <MilestoneMeter value={checkInPercent} />}
                   </div>
+                  {progressMilestone && (
+                    <label key={`${progressQuarter}:${progressMilestone}`}>Milestone completion % (optional)
+                      <input name="milestonePercent" type="number" inputMode="numeric" min="0" max="100" step="1" placeholder="0–100" />
+                    </label>
+                  )}
                   <Field name="result" label="Result or evidence (optional)" multiline placeholder="E.g. Followed my checklist on 8 of 10 trades." />
                   <details className="goals-check-in-details">
                     <summary>Notes and next step</summary>
@@ -543,6 +584,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                 <div className="goals-review-target">
                   <h5>{reviewMilestone ? "Planned milestone" : "Annual success criteria"}</h5>
                   <p className="goals-text">{reviewMilestone || reviewGoal.data.measure}</p>
+                  {reviewMilestone && <MilestoneMeter value={milestonePercent(reviewMilestone, reviewUpdates, currentReview?.data)} />}
                 </div>
                 <QuarterCheckIns year={year} quarter={Number(quarter)} updates={reviewUpdates} />
                 <label>Score

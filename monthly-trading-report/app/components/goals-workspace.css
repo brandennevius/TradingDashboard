@@ -146,6 +146,16 @@
   gap: 7px;
 }
 
+.goals-meter-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.goals-meter-label strong { font-size: 13px; }
+
 .goals-meter progress {
   width: 100%;
   height: 9px;
@@ -206,6 +216,7 @@
 
 .goals-milestones dt { font-size: 13px; font-weight: 700; }
 .goals-milestones dd { margin: 6px 0 0; white-space: pre-wrap; }
+.goals-milestone-progress { display: grid; gap: 7px; }
 .goals-milestone-link { display: block; margin-top: 8px; }
 .goals-score { color: #334b3c; font-size: 13px; }
 

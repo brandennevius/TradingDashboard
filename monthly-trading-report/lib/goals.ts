@@ -37,7 +37,18 @@ export function isProgressStatus(value: unknown): value is ProgressStatus {
   return typeof value === "string" && Object.hasOwn(progressStatuses, value);
 }
 
-export type Progress = { date: string; status?: ProgressStatus; result: string; notes: string; nextStep: string };
+export function isMilestonePercent(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
+export type Progress = {
+  date: string;
+  status?: ProgressStatus;
+  milestoneProgress?: { target: string; percent: number };
+  result: string;
+  notes: string;
+  nextStep: string;
+};
 export type Review = { quarter: string; score: number; evidence: string; nextFocus: string; milestone?: string };
 
 export function calendarQuarter(date: string) {
