@@ -105,14 +105,19 @@ function parseData(kind: unknown, value: unknown): GoalEntry["data"] {
     case "progress": {
       const status = fields.status;
       const cardPercent = fields.cardPercent;
+      const boardMove = fields.boardMove;
       if (status !== undefined && !isProgressStatus(status)) throw new Error("Choose a progress status.");
       if (cardPercent !== undefined && !isMilestonePercent(cardPercent)) throw new Error("Enter a whole-number card percentage from 0 to 100.");
+      if (boardMove !== undefined && (boardMove !== true || cardPercent === undefined || !["todo", "on-track", "complete"].includes(String(status)))) {
+        throw new Error("Choose a board column and valid card progress.");
+      }
       return {
         date: dateField(fields.date),
         status,
         milestone: fields.milestone === undefined ? undefined : field(fields.milestone, "Quarterly milestone", 2000, false),
         milestoneProgress: parseMilestoneProgress(fields.milestoneProgress),
         cardPercent,
+        boardMove,
         result: field(fields.result, "Result", 2000, status === undefined),
         notes: field(fields.notes, "Notes", 8000, false),
         nextStep: field(fields.nextStep, "Next step", 2000, false)
@@ -212,6 +217,7 @@ export async function POST(request: Request) {
            select 1 from public.trading_goal_entries
            where id = $3 and case
              when $2 = 'goal' then kind = 'idea'
+             when $2 = 'progress' and ($5::jsonb ? 'cardPercent' or $5::jsonb ? 'boardMove') then kind = 'card'
              when $2 = 'progress' then kind in ('goal', 'card')
              when $2 = 'card' then ${cardParentCondition("($5::jsonb->>'quarter')")}
              else kind = 'goal'

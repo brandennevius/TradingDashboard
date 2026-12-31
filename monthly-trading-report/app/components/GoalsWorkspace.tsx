@@ -13,7 +13,8 @@ type SaveEntry = Pick<GoalEntry, "kind" | "data"> & Partial<Pick<GoalEntry, "id"
 type DeletableEntry = Extract<GoalEntry, { kind: "idea" | "goal" | "card" }>;
 const boardColumns = ["To Do", "In Progress", "Complete"] as const;
 type BoardColumn = typeof boardColumns[number];
-type BoardCard = { card: SavedCard; goal: SavedGoal; column: BoardColumn; percent: number; latest?: SavedProgress };
+const columnStatus = { "To Do": "todo", "In Progress": "on-track", Complete: "complete" } as const;
+type BoardCard = { card: SavedCard; goal: SavedGoal; column: BoardColumn; percent: number; lastIncompletePercent: number; latest?: SavedProgress };
 
 function Field({ label, name, value, multiline, required = false, placeholder }: {
   label: string;
@@ -100,23 +101,60 @@ function MilestoneMeter({ value, label = "Milestone progress" }: { value: number
   return <ProgressMeter value={value ?? 0} max={100} label={value === undefined ? "No % logged" : label} />;
 }
 
-function MilestoneBoard({ cards, open }: { cards: BoardCard[]; open: (card: SavedCard) => void }) {
+function MilestoneBoard({ cards, open, move, moving }: {
+  cards: BoardCard[];
+  open: (card: SavedCard) => void;
+  move: (card: BoardCard, column: BoardColumn) => void;
+  moving: boolean;
+}) {
+  const [dragging, setDragging] = useState<BoardCard>();
+  const [dropColumn, setDropColumn] = useState<BoardColumn>();
   const columns: Record<BoardColumn, BoardCard[]> = { "To Do": [], "In Progress": [], Complete: [] };
   for (const card of cards) columns[card.column].push(card);
+
+  function finishDrag() {
+    setDragging(undefined);
+    setDropColumn(undefined);
+  }
 
   return (
     <div className="goals-board">
       {boardColumns.map((column) => (
-        <section className="goals-board-column goals-stack" key={column} aria-label={column}>
+        <section className="goals-board-column goals-stack" key={column} aria-label={column} data-drop-target={dropColumn === column}
+          onDragOver={(event) => {
+            if (!dragging || moving) return;
+            if (dragging.column === column) { setDropColumn(undefined); return; }
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+            setDropColumn(column);
+          }}
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+              setDropColumn((current) => current === column ? undefined : current);
+            }
+          }}
+          onDrop={(event) => {
+            if (!dragging || moving || dragging.column === column) return;
+            event.preventDefault();
+            move(dragging, column);
+            finishDrag();
+          }}>
           <div className="goals-section-heading">
             <h4>{column}</h4>
-            <span className="goals-board-count" aria-label={`${columns[column].length} milestones`}>{columns[column].length}</span>
+            <span className="goals-board-count" aria-label={`${columns[column].length} cards`}>{columns[column].length}</span>
           </div>
           {columns[column].length === 0 && <p className="goals-meta">No cards</p>}
-          {columns[column].map(({ goal, card, percent, latest }) => {
+          {columns[column].map((item) => {
+            const { goal, card, percent, latest } = item;
             const status = latest?.data.status;
             return (
-              <article className="goals-card goals-board-card" key={card.id}>
+              <article className="goals-card goals-board-card" key={card.id} draggable={!moving} data-dragging={dragging?.card.id === card.id}
+                onDragStart={(event) => {
+                  event.dataTransfer.setData("text/plain", card.id);
+                  event.dataTransfer.effectAllowed = "move";
+                  setDragging(item);
+                }}
+                onDragEnd={finishDrag}>
                 <h5>{card.data.title}</h5>
                 <p className="goals-meta">{goal.data.title} · {goalTraders[card.data.owner]}</p>
                 <ProgressMeter value={percent} max={100} label="Card progress" />
@@ -127,7 +165,15 @@ function MilestoneBoard({ cards, open }: { cards: BoardCard[]; open: (card: Save
                 {!latest?.data.nextStep && latest?.data.result && (status === "blocked" || status === "needs-attention") && (
                   <p className="goals-text">{latest.data.result}</p>
                 )}
-                <button type="button" className="ghost-button" onClick={() => open(card)}>Open card</button>
+                <div className="goals-board-actions">
+                  <button type="button" className="ghost-button" onClick={() => open(card)}>Open card</button>
+                  <label>Move to
+                    <select aria-label={`Move ${card.data.title}`} value={column} disabled={moving}
+                      onChange={(event) => move(item, event.target.value as BoardColumn)}>
+                      {boardColumns.map((destination) => <option key={destination} value={destination}>{destination}</option>)}
+                    </select>
+                  </label>
+                </div>
               </article>
             );
           })}
@@ -206,6 +252,9 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
   const [boardDraftPeriod, setBoardDraftPeriod] = useState("");
   const [boardDraftGoal, setBoardDraftGoal] = useState("");
   const [openCardId, setOpenCardId] = useState("");
+  const [returnToGoal, setReturnToGoal] = useState(false);
+  const [expandedMilestone, setExpandedMilestone] = useState("");
+  const [movingCard, setMovingCard] = useState(false);
   const [cardCheckInVersion, setCardCheckInVersion] = useState(0);
   const [year, setYear] = useState(() => localDate().slice(0, 4));
   const [quarter, setQuarter] = useState(() => String(calendarQuarter(localDate())));
@@ -315,10 +364,15 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
     const goal = goals.find((item) => item.id === card.parentId);
     if (!goal) return [];
     const updates = progress.filter((entry) => entry.parentId === card.id);
-    const latest = updates[0];
-    const percent = updates.find((entry) => entry.data.cardPercent !== undefined)?.data.cardPercent ?? 0;
-    const column = percent === 100 ? "Complete" : percent === 0 && (!latest || latest.data.status === "todo") ? "To Do" : "In Progress";
-    return [{ card, goal, column, latest, percent }];
+    const lastMove = updates.reduce<SavedProgress | undefined>((latest, entry) =>
+      entry.data.boardMove && (!latest || entry.createdAt > latest.createdAt) ? entry : latest, undefined);
+    const current = lastMove ? updates.filter((entry) => entry.id === lastMove.id ||
+      (entry.createdAt > lastMove.createdAt && entry.data.date >= lastMove.data.date)) : updates;
+    const latest = current[0];
+    const percent = current.find((entry) => entry.data.cardPercent !== undefined)?.data.cardPercent ?? 0;
+    const lastIncompletePercent = updates.find((entry) => (entry.data.cardPercent ?? 100) < 100)?.data.cardPercent ?? 0;
+    const column = latest?.data.status === "todo" || !latest ? "To Do" : percent === 100 ? "Complete" : "In Progress";
+    return [{ card, goal, column, latest, percent, lastIncompletePercent }];
   });
   const boardCards = cardProgress.filter(({ card }) => card.data.quarter === boardPeriod && (owner === "all" || card.data.owner === owner));
   const selectedCard = cardProgress.find(({ card }) => card.id === openCardId);
@@ -355,6 +409,34 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
     setBoardDraftGoal(card?.parentId ?? goalId);
     setBoardDraftPeriod(card?.data.quarter ?? (plannedPeriods.includes(period) ? period : plannedPeriods[0] ?? ""));
     show("Milestone Board");
+  }
+
+  function openBoardCard(card: SavedCard, fromGoal = false) {
+    setSelectedBoardPeriod(card.data.quarter);
+    setBoardEditor(null);
+    setOpenCardId(card.id);
+    setReturnToGoal(fromGoal);
+    if (fromGoal) show("Milestone Board");
+  }
+
+  async function moveCard(item: BoardCard, column: BoardColumn) {
+    if (movingCard || item.column === column) return;
+    const percent = column === "Complete" ? 100 : item.percent === 100 ? item.lastIncompletePercent : item.percent;
+    setMovingCard(true);
+    setLoadError("");
+    try {
+      await save({
+        kind: "progress", parentId: item.card.id,
+        data: {
+          date: today, status: columnStatus[column], cardPercent: percent, boardMove: true,
+          result: `Moved to ${column} on the board.`, notes: "", nextStep: item.latest?.data.nextStep ?? ""
+        }
+      }, `Moved “${item.card.data.title}” to ${column}.`);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not move this card.");
+    } finally {
+      setMovingCard(false);
+    }
   }
 
   function openGoal(id: string, source = "") {
@@ -528,6 +610,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
               const metCount = planned.filter((milestone) => milestone.met).length;
               const totalProgress = planned.reduce((total, milestone) => total + (milestone.percent ?? 0), 0);
               const nextMilestone = planned.find((milestone) => !milestone.met);
+              const openMilestone = planned.find((milestone) => expandedMilestone === `${goal.id}-Q${milestone.number}`);
               return (
                 <article key={goal.id} className="goals-card">
                   <div className="goals-section-heading">
@@ -549,7 +632,15 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                   <dl className="goals-milestones">
                     {milestones.map((milestone) => (
                       <div key={milestone.number} className={milestone.met ? "goals-milestone-met" : undefined}>
-                        <dt>Q{milestone.number} {goalYear}</dt>
+                        <dt>
+                          {milestone.target ? (
+                            <button className="goals-quarter-toggle" type="button" aria-expanded={openMilestone?.number === milestone.number}
+                              aria-controls={openMilestone?.number === milestone.number ? `goal-cards-${goal.id}` : undefined}
+                              onClick={() => setExpandedMilestone(openMilestone?.number === milestone.number ? "" : `${goal.id}-Q${milestone.number}`)}>
+                              Q{milestone.number} {goalYear}<span className="goals-idea-caret" aria-hidden="true" />
+                            </button>
+                          ) : <>Q{milestone.number} {goalYear}</>}
+                        </dt>
                         <dd>{milestone.target || "Unplanned"}</dd>
                         {milestone.target && (
                           <dd className="goals-milestone-progress">
@@ -570,6 +661,14 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                       </div>
                     ))}
                   </dl>
+                  {openMilestone && (
+                    <section id={`goal-cards-${goal.id}`} className="goals-stack" aria-label={`Q${openMilestone.number} ${goalYear} cards`}>
+                      <h4>Q{openMilestone.number} cards</h4>
+                      {openMilestone.linked.length ? (
+                        <MilestoneBoard cards={openMilestone.linked} open={(card) => openBoardCard(card, true)} move={moveCard} moving={movingCard} />
+                      ) : <p className="goals-meta">No cards for this milestone yet.</p>}
+                    </section>
+                  )}
                   {latest?.data.status && <p className="goals-text"><strong>Latest check-in</strong> · {progressStatuses[latest.data.status]}</p>}
                   {latest?.data.result && <p className="goals-text"><strong>Latest result</strong> · {latest.data.result}</p>}
                   <div className="goals-actions">
@@ -624,7 +723,11 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
               </Editor>
             ) : selectedCard ? (
               <>
-                <div><button type="button" className="ghost-button" onClick={() => { setOpenCardId(""); setNotice(""); }}>Back to board</button></div>
+                <div><button type="button" className="ghost-button" onClick={() => {
+                  setOpenCardId("");
+                  setNotice("");
+                  if (returnToGoal) show("Goals");
+                }}>{returnToGoal ? "Back to milestone" : "Back to board"}</button></div>
                 <div className="goals-card">
                   <h4>{selectedCard.card.data.title}</h4>
                   <p className="goals-meta">{goalTraders[selectedCard.card.data.owner]} · {selectedCard.card.data.quarter} · {selectedCard.goal.data.title}</p>
@@ -643,7 +746,8 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                     const status = fieldValue(fields, "status");
                     if (!isProgressStatus(status)) throw new Error("Choose a progress status.");
                     const value = fieldValue(fields, "cardPercent");
-                    const percent = status === "complete" ? 100 : value === "" ? undefined : Number(value);
+                    const percent = status === "complete" ? 100 : value !== "" ? Number(value)
+                      : selectedCard.percent === 100 ? selectedCard.lastIncompletePercent : undefined;
                     if (percent !== undefined && !isMilestonePercent(percent)) throw new Error("Enter a whole-number card percentage from 0 to 100.");
                     await save({
                       kind: "progress", parentId: selectedCard.card.id,
@@ -689,7 +793,7 @@ export default function GoalsWorkspace({ trader }: { trader: GoalTrader }) {
                 </div>
                 {plannedPeriods.length === 0
                   ? <p className="goals-card">Plan a quarterly milestone on a goal to create cards.</p>
-                  : <MilestoneBoard cards={boardCards} open={(card) => setOpenCardId(card.id)} />}
+                  : <MilestoneBoard cards={boardCards} open={openBoardCard} move={moveCard} moving={movingCard} />}
               </>
             )}
           </div>

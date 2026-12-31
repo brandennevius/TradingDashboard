@@ -48,6 +48,7 @@ export type Progress = {
   milestone?: string;
   milestoneProgress?: { target: string; percent: number };
   cardPercent?: number;
+  boardMove?: true;
   result: string;
   notes: string;
   nextStep: string;

@@ -210,6 +210,11 @@
   border-radius: 12px;
 }
 
+.goals-board-column[data-drop-target="true"] {
+  background: #dcebd7;
+  border-color: #789973;
+}
+
 .goals-board-count {
   min-width: 26px;
   padding: 4px 6px;
@@ -224,6 +229,11 @@
   gap: 9px;
   padding: 13px;
 }
+
+.goals-board-card[draggable="true"] { cursor: grab; }
+.goals-board-card[data-dragging="true"] { opacity: .55; cursor: grabbing; }
+.goals-board-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.goals-board-actions > label { flex: 1 1 100px; }
 
 .goals-board-card h5 {
   margin: 0;
@@ -256,6 +266,23 @@
 }
 
 .goals-milestones dt { font-size: 13px; font-weight: 700; }
+.goals-quarter-toggle,
+.goals-quarter-toggle:hover {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transform: none;
+}
+.goals-quarter-toggle[aria-expanded="true"] .goals-idea-caret { transform: rotate(45deg); }
 .goals-milestones dd { margin: 6px 0 0; white-space: pre-wrap; }
 .goals-milestone-progress { display: grid; gap: 7px; }
 .goals-milestone-link { display: block; margin-top: 8px; }
